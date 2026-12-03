@@ -76,6 +76,13 @@ module TebakoPythonBuilder
       end
     end
 
+    # The sqlite pin (the vendored static sqlite3 the POSIX legs' _sqlite3
+    # links — SqliteVendor). Shape validation lives in SqliteVendor; this
+    # reader only fails closed on the absent key.
+    def sqlite
+      pin("sqlite")
+    end
+
     private
 
     def pin(key)

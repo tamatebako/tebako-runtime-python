@@ -41,7 +41,10 @@
 #                        so only the driver's warning and getpath's
 #                        platstdlib warning are pinned there)
 #   boot                 TEBAKO_RUNTIME_IMAGE handoff: stdlib imports
-#                        (json/zlib/ssl) off the mounted image, sys.prefix
+#                        (json/zlib/ssl, plus hashlib and the sqlite3
+#                        extension — the python-stdlib bench workload's
+#                        import set, issue #120's regression) off the
+#                        mounted image, sys.prefix
 #                        == the mount root                       [POSIX]
 #   payload              --tebako-image <fixture>:-:/app +
 #                        --tebako-entry /bin/hello.py (the entry is an
@@ -588,12 +591,14 @@ end
 def run_scenarios(executable, platform, selected, tfs:, line:) # rubocop:disable Metrics/MethodLength
   image = "#{executable.sub(/\.exe\z/, "")}.tfs"
   probe = <<~PY
-    import json, ssl, sys, zlib
+    import hashlib, json, sqlite3, ssl, sys, zlib
     print("BOOT-OK")
     print("prefix:", sys.prefix)
     print("ssl:", ssl.OPENSSL_VERSION)
     print("zlib:", zlib.ZLIB_VERSION)
     print("json:", json.dumps({"ok": True}))
+    print("sqlite3:", sqlite3.sqlite_version)
+    print("hashlib:", hashlib.sha256(b"tebako").hexdigest()[:16])
   PY
 
   Dir.mktmpdir("tebako-python-smoke-fixtures") do |dir|
@@ -638,6 +643,11 @@ def run_scenarios(executable, platform, selected, tfs:, line:) # rubocop:disable
         out, err, st = boot(executable, ["-c", probe], { "TEBAKO_RUNTIME_IMAGE" => image })
         expect_ok("boot", out, err, st, "BOOT-OK")
         check("boot: prefix is the mount root", out.include?("prefix: #{platform.mount_root}"),
+              "stdout: #{out}\nstderr: #{err}")
+        # The python-stdlib bench workload's import set (issue #120): the
+        # vendored static sqlite answers `_sqlite3`, never a broken
+        # `import sqlite3` on the shipped pair.
+        check("boot: the sqlite3 + hashlib extensions import", out.match?(/sqlite3: \d/),
               "stdout: #{out}\nstderr: #{err}")
       when "compute-floor"
         # The #79 tripwire (the header block): a slow BUILD ships green
