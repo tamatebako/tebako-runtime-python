@@ -105,16 +105,17 @@
 #                        The measured times and the ratio print
 #                        unconditionally, so a green leg's rate lives in
 #                        the log. Modes (COMPUTE_FLOOR_MODE): "fail" (the
-#                        default) trips the leg; "warn" — armed by the
-#                        workflow on the macos-x86_64 legs ALONE, the
-#                        fleet class the stale-ceiling false-reds landed
-#                        on — prints a ::warning:: and keeps the leg
-#                        green while the ratio gate proves itself.
-#                        REMOVAL CONDITION: those legs revert to
-#                        fail-closed once the ratio gate reads green on
-#                        two consecutive runs on the current fleet (the
-#                        gate's own output is the evidence; the stale
-#                        absolute ceiling is gone, never reinstated).
+#                        default, and every leg's shape) trips the leg;
+#                        "warn" prints a ::warning:: and keeps the leg
+#                        green — the macos-x86_64 legs rode it as
+#                        insurance while the ratio gate proved itself on
+#                        the current fleet (the fleet class the
+#                        stale-ceiling false-reds landed on), and met
+#                        the removal condition — consecutive green ratio
+#                        runs — at which point every leg reverted to
+#                        fail-closed. The knob stays for any future
+#                        insurance tier; the stale absolute ceiling is
+#                        gone, never reinstated.
 #                        The flags arm is fail-closed in every mode (a
 #                        mis-flagged build is a recipe bug, not this
 #                        defect class).                          [all]
@@ -283,16 +284,16 @@ def usage_error(message)
 end
 
 # The compute-floor scenario's mode (its header block): "fail" — the
-# default, and every leg's shape but one — trips the leg on a breached
-# ratio; "warn" prints the measurement + a workflow-command ::warning::
-# and keeps the leg green. The workflow arms "warn" on the macos-x86_64
-# legs ALONE: that is the fleet class the stale absolute ceiling
-# false-red on every leg after the runner-class move (tebako#1095's
+# default, and every leg's shape — trips the leg on a breached ratio;
+# "warn" prints the measurement + a workflow-command ::warning:: and
+# keeps the leg green. The workflow once armed "warn" on the
+# macos-x86_64 legs ALONE (the fleet class the stale absolute ceiling
+# false-red on every leg after the runner-class move; tebako#1095's
 # verdict exonerated the runtime — parity ≈1.00 against the same-leg
-# on-system reference), and the warn tier rides as insurance while the
-# ratio gate proves itself. REMOVAL CONDITION: those legs revert to
-# fail-closed once the ratio gate reads green on two consecutive runs
-# on the current fleet. Any other value is a named error, never a
+# on-system reference) as insurance while the ratio gate proved itself,
+# and the tier met its removal condition — green ratio readings on
+# consecutive runs on the current fleet — so every leg rides
+# fail-closed again. Any other value is a named error, never a
 # silent fallback.
 COMPUTE_FLOOR_MODE = ENV.fetch("COMPUTE_FLOOR_MODE", "fail")
 unless %w[fail warn].include?(COMPUTE_FLOOR_MODE)
@@ -690,7 +691,7 @@ def run_scenarios(executable, platform, selected, tfs:, line:) # rubocop:disable
         out = out.delete("\r")
         optline = out[/^opt: (.+)$/, 1].to_s
         # The flags arm stays fail-closed in every mode: a mis-flagged
-        # build is a recipe bug, not the #79 defect class the warn tier
+        # build is a recipe bug, not the #79 defect class the warn mode
         # exists for.
         check("compute-floor: the interpreter is an optimized build (no -O0/-O1/-Og/-Od, Py_DEBUG off)",
               !optline.empty? && (optline.split & %w[-O0 -O1 -Og -Od]).empty? && !optline.include?("Py_DEBUG: 1"),
@@ -796,15 +797,15 @@ def run_scenarios(executable, platform, selected, tfs:, line:) # rubocop:disable
                  "window noise on a contended instance, not a build property"
             check(floor, true, detail)
           elsif COMPUTE_FLOOR_MODE == "warn"
-            # The warn tier (the header block + the mode comment): the
-            # stale-ceiling false-red class lives on this leg's fleet —
-            # the measurement and a workflow-command warning carry a
-            # breach, the leg stays green while the ratio gate proves
-            # itself on the current fleet.
+            # The warn mode (the header block + the mode comment): the
+            # measurement and a workflow-command warning carry a breach,
+            # the leg stays green. No leg rides warn today — the
+            # macos-x86_64 insurance tier met its removal condition and
+            # reverted to fail-closed; the mode stays for any future
+            # tier the workflow arms.
             puts "::warning title=compute-floor::fib(#{COMPUTE_FIB_N}) best #{best.inspect}s at " \
                  "#{ratio_text}x the same-leg on-system reference (limit #{COMPUTE_FLOOR_MAX_RATIO}x) — " \
-                 "the tebako-runtime-python#79 slow-build class; this leg rides warn-only until the " \
-                 "ratio gate reads green on two consecutive runs"
+                 "the tebako-runtime-python#79 slow-build class; the workflow arms this leg warn-only"
             puts "warn #{floor}: #{detail}"
           else
             check(floor, false, detail)

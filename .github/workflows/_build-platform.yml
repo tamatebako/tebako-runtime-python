@@ -810,18 +810,6 @@ jobs:
           # The same-window re-probe's reference arm (tools/boot_smoke):
           # the sibling step's resolved, generation-asserted interpreter.
           COMPUTE_FLOOR_REFERENCE_PYTHON: ${{ steps.computeref.outputs.ref_python }}
-          # The compute-floor warn tier (tebako-runtime-python#79): the
-          # macos-x86_64 legs ride warn-only as insurance while the
-          # runner-class-relative ratio gate proves itself — this is the
-          # fleet class whose move falsified the old absolute ceiling
-          # (tebako#1095's verdict: parity ≈1.00 against the same-leg
-          # on-system reference). Every other leg keeps the fail-closed
-          # default (tools/boot_smoke's COMPUTE_FLOOR_MODE contract).
-          # REMOVAL CONDITION: revert the x86_64 legs to fail-closed
-          # (delete this line) once the ratio gate reads green on two
-          # consecutive runs on the current fleet — the gate's own
-          # per-call-ratio log lines are the evidence.
-          COMPUTE_FLOOR_MODE: ${{ matrix.arch == 'x86_64' && 'warn' || 'fail' }}
         run: |
           set -euo pipefail
           TEBAKO_TFS=$(echo .build/downloads/tfs/*/tfs-*)
