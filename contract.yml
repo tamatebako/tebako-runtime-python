@@ -268,3 +268,20 @@ python:
   catalog: ["3.11.16", "3.12.14", "3.13.15", "3.14.7", "3.13.15-jit", "3.14.7-jit"]
   full: ["3.11.16", "3.12.14", "3.13.15", "3.14.7", "3.13.15-jit", "3.14.7-jit"]
   tidy: ["3.13.15"]
+
+# The sqlite amalgamation the POSIX legs vendor for the _sqlite3
+# extension (SqliteVendor): the v1 hermetic core's _sqlite3 disable,
+# lifted (issue #120 — the image always stages the pure-python sqlite3
+# package `make install` ships, so the disable surfaced as
+# ModuleNotFoundError: '_sqlite3' on every shipped platform — the
+# python-stdlib bench workload's exit 1). Vendored, not toolchain-
+# resolved, because the tpkg-builder containers ship no sqlite dev
+# archive and macOS's SDK offers only a DYNAMIC libsqlite3 (a runtime
+# dependency the audience rule forbids); one pinned tarball compiles
+# identically on every leg. sqlite.org publishes the tarball's SHA3-256;
+# this pin is its SHA2-256 — the factory's verification algorithm.
+# sqlite-autoconf-3540100.tar.gz == SQLite 3.54.1.
+sqlite:
+  version: "3.54.1"
+  url: "https://sqlite.org/2026/sqlite-autoconf-3540100.tar.gz"
+  sha256: "926ef8d3eab93fbf6e06011901273eec076b25594a4e1cdadd50c987f4f6d64e"

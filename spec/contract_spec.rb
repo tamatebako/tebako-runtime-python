@@ -29,6 +29,25 @@ RSpec.describe TebakoPythonBuilder::Contract do
         .to raise_error(TebakoPythonBuilder::Error, /macos_deployment_target/)
     end
   end
+
+  # The sqlite pin (the vendored static sqlite — issue #120): the repo's
+  # own contract.yml must carry it well-formed, and an absent pin fails
+  # closed by name.
+  it "pins the vendored sqlite (version/url/sha256) well-formed" do
+    pin = described_class.new.sqlite
+    expect(pin["version"]).to match(/^\d+\.\d+\.\d+$/)
+    expect(pin["url"]).to match(%r{^https://sqlite\.org/\d{4}/sqlite-autoconf-\d+\.tar\.gz$})
+    expect(pin["sha256"]).to match(/^[0-9a-f]{64}$/)
+  end
+
+  it "fails closed by name when the sqlite pin is absent" do
+    Dir.mktmpdir do |dir|
+      path = File.join(dir, "contract.yml")
+      File.write(path, "contract_version: 2\npython:\n  catalog: []\n")
+      expect { described_class.new(path).sqlite }
+        .to raise_error(TebakoPythonBuilder::Error, /sqlite/)
+    end
+  end
 end
 
 RSpec.describe TebakoPythonBuilder::PythonBuild do

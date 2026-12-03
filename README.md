@@ -136,13 +136,22 @@ grants no windows boot tier — see the windows boundary below).
 
 - **Static, in the exe:** `_ssl`, `_hashlib` (both against static
   openssl), `zlib`, `binascii` (static zlib) — their deps bind via the
-  link unit's Mlibs rewrites.
-- **Disabled:** `_bz2`, `_lzma`, `_sqlite3`, `_ctypes_test`, `readline`,
+  link unit's Mlibs rewrites — plus `_sqlite3` on POSIX, against the
+  vendored static sqlite (`SqliteVendor` — contract.yml's `sqlite:`
+  pin). The vendored provisioning lifts the v1 `_sqlite3` disable
+  (issue #120): the image always stages the pure-python `sqlite3`
+  package, so a disabled extension surfaced as
+  `ModuleNotFoundError: '_sqlite3'` on every shipped platform. Vendored
+  rather than toolchain-resolved because the tpkg-builder containers
+  ship no sqlite dev archive and macOS's SDK offers only a dynamic
+  libsqlite3 (a runtime dependency the audience rule forbids).
+- **Disabled:** `_bz2`, `_lzma`, `_ctypes_test`, `readline`,
   `_curses`, `_curses_panel`, `_gdbm`, `_dbm`, `nis`, `_tkinter`,
-  `_uuid` — the host-asymmetric extensions, plus `_ctypes` on POSIX.
-  Their python sides (`test/`, `idlelib`, `tkinter`/`turtle`) are pruned
-  from the image: the runtime answers "no such module" by absence, never
-  by a broken import.
+  `_uuid` — the host-asymmetric extensions, plus `_ctypes` on POSIX
+  (and `_sqlite3` on windows-msys until the ucrt64 sqlite provisioning
+  lands). Their python sides (`test/`, `idlelib`, `tkinter`/`turtle`)
+  are pruned from the image: the runtime answers "no such module" by
+  absence, never by a broken import.
 - **Re-enabled on windows-msys:** `_ctypes` — windows payloads reach
   host DLLs through ctypes; upstream's libffi detection builds it
   against the ucrt64 libffi package with no source patch, and Mlibs'
