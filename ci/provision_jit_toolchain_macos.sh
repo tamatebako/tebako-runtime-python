@@ -45,11 +45,18 @@
 #                           in this step and was cancelled). The tarball is
 #                           sha256-pinned below and its bin/ joins PATH:
 #                           CPython's Tools/jit/_llvm.py finds `<tool>-N`
-#                           on PATH before it ever asks Homebrew.
+#                           on PATH before it ever asks Homebrew. A vanilla
+#                           prebuilt clang has NO default macOS sysroot
+#                           (Homebrew's bottles bake one in): without one
+#                           the stencil compile dies on `assert.h file not
+#                           found` (run 48977217170), so SDKROOT is
+#                           exported from `xcrun --show-sdk-path` — the
+#                           same SDK Apple's own cc builds the rest with.
 #
 # Usage: ci/provision_jit_toolchain_macos.sh LLVM_MAJOR ARCH   (x86_64 | arm64)
 # Env:   GH_TOKEN (the release download), RUNNER_TEMP, GITHUB_PATH.
 # Exit codes: 0 provisioned · 2 usage / unknown major / unknown arch.
+#         On the x86_64 path SDKROOT joins the step env (GITHUB_ENV).
 
 set -euo pipefail
 
@@ -99,6 +106,7 @@ read -r pin sha <<<"${line}"
 name="LLVM-${pin}-macOS-X64.tar.xz"
 : "${GH_TOKEN:?set GH_TOKEN to the job token}"
 : "${GITHUB_PATH:?set GITHUB_PATH (a GitHub Actions runner step)}"
+: "${GITHUB_ENV:?set GITHUB_ENV (a GitHub Actions runner step)}"
 dest="${RUNNER_TEMP:-$(mktemp -d)}/llvm-${pin}"
 
 echo "llvm@${major}: no x86_64 macOS bottle (Homebrew ships arm64 only) — fetching the official release ${name}"
@@ -112,4 +120,11 @@ rm -f "${dest}/${name}"
 # The discovery `Tools/jit/_llvm.py` runs second (`<tool>-N` on PATH); the
 # bare names ride along for the build's own PATH-augmented children.
 echo "${dest}/LLVM-${pin}-macOS-X64/bin" >> "${GITHUB_PATH}"
+
+# The sysroot the prebuilt clang has no default for.
+sdk="$(xcrun --show-sdk-path)"
+[ -d "${sdk}" ] || { echo "::error::xcrun --show-sdk-path named no directory ('${sdk}') — the prebuilt clang cannot find the macOS headers without it" >&2; exit 1; }
+echo "SDKROOT=${sdk}" >> "${GITHUB_ENV}"
+
 "${dest}/LLVM-${pin}-macOS-X64/bin/clang-${major}" --version | head -1
+echo "sysroot: ${sdk}"
