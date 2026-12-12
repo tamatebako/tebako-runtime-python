@@ -14,7 +14,13 @@ name: profile-x86_64-compute
 #
 #   arm A — direct exec (the boot-smoke shape): TEBAKO_RUNTIME_IMAGE + exe
 #   arm B — the driver contract (the dispatch shape): the exe re-exec'd
-#           by the driver with the entry rewrite + the armed preload
+#           by the driver with the entry rewrite + the armed preload.
+#           The entry is a PAYLOAD-provided script (spec 17: the entry
+#           resolves against the first --tebako-image mount), dispatched
+#           from a small fixture payload — the shape the boot smoke
+#           proves. (The first dispatch asked for /bin/python3: the
+#           runtime declares only pip and pip3 as entrypoints, so the
+#           driver refused it — runs 48982632326, 48988453342.)
 #   arm C — arm B under `sample` (the hot-stack evidence)
 #   arm D — arm B with PYTHONMALLOC=malloc (isolates an interposed
 #           allocator from the dispatch layer)
@@ -94,6 +100,43 @@ jobs:
           done
           echo "armA_best=$best" >> "$GITHUB_ENV"
 
+      # The dispatch fixture: a bare ZIP payload (the tfs ZIP backend
+      # reads it — no tfs CLI needed) carrying fib.py under /app, with
+      # the embedded L1 manifest. The entry is an IN-IMAGE path: the
+      # driver joins it with the declared mount, so the script's
+      # __file__ is /app/bin/fib.py.
+      - name: The dispatch fixture
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import zipfile
+          zeros = "0" * 64
+          manifest = f"""identity:
+            schema_version: 1
+            kind: app
+            name: fib
+            version: "1.0"
+            producer: {{tool: profile, tool_version: "1"}}
+            created: "2026-12-12T00:00:00Z"
+            digest: {{tree_hash: "sha256:{zeros}", blob_sha256: "{zeros}"}}
+            signing: {{state: unsigned}}
+            encryption: {{state: none}}
+          provides:
+            entrypoints:
+            - name: fib
+              path: /bin/fib.py
+            platforms: universal
+            capabilities: {{exec: true, read: true}}
+          """
+          with zipfile.ZipFile("fib-payload.tfs", "w") as z:
+              z.writestr("__tpkg__/manifest.yaml", manifest)
+              z.writestr("bin/fib.py", open("fib.py").read())
+          print("wrote fib-payload.tfs")
+          PY
+          dispatch="$PWD/fib-payload.tfs:-:/app"
+          echo "dispatch=$dispatch" >> "$GITHUB_ENV"
+
       - name: Arm B — the driver contract (the dispatch shape)
         shell: bash
         run: |
@@ -102,7 +145,7 @@ jobs:
           best=999999
           for i in 1 2 3; do
             s=$(python3 -c 'import time; print(time.time())')
-            TEBAKO_RUNTIME_IMAGE="$img" "$stem" --tebako-entry /bin/python3 fib.py
+            TEBAKO_RUNTIME_IMAGE="$img" "$stem" --tebako-image "$dispatch" --tebako-entry /bin/fib.py
             e=$(python3 -c 'import time; print(time.time())')
             d=$(python3 -c "print($e-$s)")
             echo "armB run$i: ${d}s"
@@ -120,7 +163,7 @@ jobs:
           best=999999
           for i in 1 2 3; do
             s=$(python3 -c 'import time; print(time.time())')
-            TEBAKO_RUNTIME_IMAGE="$img" "$stem" --tebako-entry /bin/python3 fib.py
+            TEBAKO_RUNTIME_IMAGE="$img" "$stem" --tebako-image "$dispatch" --tebako-entry /bin/fib.py
             e=$(python3 -c 'import time; print(time.time())')
             d=$(python3 -c "print($e-$s)")
             echo "armD run$i: ${d}s"
@@ -133,7 +176,7 @@ jobs:
         run: |
           set -euo pipefail
           img="${stem}.tfs"
-          TEBAKO_RUNTIME_IMAGE="$img" "$stem" --tebako-entry /bin/python3 fib.py &
+          TEBAKO_RUNTIME_IMAGE="$img" "$stem" --tebako-image "$dispatch" --tebako-entry /bin/fib.py &
           pid=$!
           sleep 4
           # sample the whole process tree: the driver re-execs, so parent
