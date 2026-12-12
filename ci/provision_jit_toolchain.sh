@@ -25,8 +25,8 @@
 # POSSIBILITY OF SUCH DAMAGE.
 
 # ci/provision_jit_toolchain.sh — per-leg JIT toolchain provisioning for
-# the container build legs (the macos legs brew install llvm@N in the
-# workflow instead). CPython's copy-and-patch JIT compiles its stencils at
+# the container build legs (the macos legs have
+# ci/provision_jit_toolchain_macos.sh). CPython's copy-and-patch JIT compiles its stencils at
 # BUILD time with an exact-major LLVM toolchain (clang + llvm-readobj) and
 # a host python >= 3.11 (Tools/jit/README.md); both are build-time ONLY —
 # the shipped runtime gains no system dependency. The required major comes
