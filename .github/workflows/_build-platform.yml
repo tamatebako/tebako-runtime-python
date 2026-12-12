@@ -55,8 +55,9 @@
 #   (contract.yml's link_unit_release comment), so the ruby factory's
 #   whole link-unit staging job has no counterpart. A jit python's leg
 #   additionally provisions its build-time-only toolchain
-#   (ci/provision_jit_toolchain.sh in the container, brew llvm@N on
-#   macos) from the leg's jit_llvm plan value.
+#   (ci/provision_jit_toolchain.sh in the container,
+#   ci/provision_jit_toolchain_macos.sh on macos) from the leg's
+#   jit_llvm plan value.
 # Stage 3 (publish + sign): the publish job — one leg per (python x arch),
 #   re-running THIS leg's artifact handoff. The leg that built a package
 #   publishes it (the tebako-release gem's uploader) and signs its served
@@ -319,13 +320,19 @@ jobs:
 
       # The jit legs' build-time-only LLVM — deliberately NOT in the
       # Brewfile: a plain leg must never pay for the big keg-only llvm@N
-      # installs. CPython's own discovery (Tools/jit/_llvm.py) finds the
-      # keg via `brew --prefix llvm@N`; the build gate verifies the major
-      # matches the source's pin. list-guarded — the Brewfile's
-      # --no-upgrade rule applies here too.
+      # installs. The script takes a keg already on the image, bottles
+      # on arm64, and on x86_64 the OFFICIAL release tarball instead
+      # (Homebrew ships no x86_64 macOS bottle: `brew install llvm@N`
+      # compiles LLVM from source there and runs past the job's
+      # timeout). CPython's own discovery (Tools/jit/_llvm.py) finds
+      # `<tool>-N` on PATH or the keg via `brew --prefix llvm@N`; the
+      # build gate verifies the major matches the source's pin.
+      # list-guarded — the Brewfile's --no-upgrade rule applies here too.
       - name: Install the jit toolchain (jit legs only)
         if: matrix.os == 'macos' && matrix.jit_llvm != ''
-        run: brew list "llvm@${{ matrix.jit_llvm }}" >/dev/null 2>&1 || brew install "llvm@${{ matrix.jit_llvm }}"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: ci/provision_jit_toolchain_macos.sh "${{ matrix.jit_llvm }}" "${{ matrix.arch }}"
 
       - name: Setup MSys
         if: matrix.os == 'windows'
