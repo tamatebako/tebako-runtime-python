@@ -1,0 +1,170 @@
+name: profile-x86_64-compute
+
+# The x86_64-macos compute gap's isolating profile (tebako-runtime-python#79).
+#
+# The contradiction this resolves: the build legs' compute-floor gate reads
+# PARITY on the macos-15-intel class (the tebako pair 4.270 s vs the
+# on-system reference 4.258 s on fib(35) — the boot smoke runs the exe
+# DIRECTLY), while the covenant measured ~6x on fib(40) through the
+# DISPATCH path (the driver contract: --tebako-entry + the env image +
+# the re-exec with the preload shim). Same exe, same runner class, same
+# interpreter generation — so the tax is in a layer the direct-exec arm
+# doesn't cross. This workflow times both arms on one runner and samples
+# the slow one, so the hot stack names the layer:
+#
+#   arm A — direct exec (the boot-smoke shape): TEBAKO_RUNTIME_IMAGE + exe
+#   arm B — the driver contract (the dispatch shape): the exe re-exec'd
+#           by the driver with the entry rewrite + the armed preload
+#   arm C — arm B under `sample` (the hot-stack evidence)
+#   arm D — arm B with PYTHONMALLOC=malloc (isolates an interposed
+#           allocator from the dispatch layer)
+#
+# Dispatch-only; the evidence lands on the issue. Nothing here gates a
+# release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "the published python runtime package version (default: the repo's latest release)"
+        required: false
+        type: string
+      tebako_version:
+        description: "the runtime line's tebako version (default: read from the release assets)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  profile:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve the release + download the macos-x86_64 pair
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          rel="${{ inputs.version }}"
+          [ -n "$rel" ] || rel="$(gh release list --repo "$GITHUB_REPOSITORY" --limit 1 --json tagName --jq '.[0].tagName')"
+          tv="${{ inputs.tebako_version }}"
+          if [ -z "$tv" ]; then
+            exe_asset="$(gh release view "$rel" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name | select(test("macos-x86_64$"))' | head -1)"
+            tv="$(sed -E 's/^tebako-runtime-([0-9.]+)-python-.*/\1/' <<< "$exe_asset")"
+          fi
+          echo "rel=$rel tv=$tv"
+          stem="tebako-runtime-${tv}-python-3.14.7-macos-x86_64"
+          gh release download "$rel" --repo "$GITHUB_REPOSITORY" -p "${stem}" -p "${stem}.tfs" -p "${stem}.sha256" -p "${stem}.tfs.sha256" --dir pair
+          cd pair
+          shasum -a 256 -c "${stem}.sha256" "${stem}.tfs.sha256"
+          chmod +x "$stem"
+          echo "stem=$(pwd)/${stem}" >> "$GITHUB_ENV"
+
+      - name: The fib(40) workload (the covenant's exact lambda)
+        shell: bash
+        run: |
+          cat > fib.py <<'EOF'
+          f = lambda n: n if n < 2 else f(n-1) + f(n-2)
+          print(f(40))
+          EOF
+          cat fib.py
+
+      - name: Arm A — direct exec (the boot-smoke shape)
+        shell: bash
+        run: |
+          set -euo pipefail
+          img="${stem}.tfs"
+          best=999999
+          for i in 1 2 3; do
+            s=$(python3 -c 'import time; print(time.time())')
+            TEBAKO_RUNTIME_IMAGE="$img" "$stem" fib.py
+            e=$(python3 -c 'import time; print(time.time())')
+            d=$(python3 -c "print($e-$s)")
+            echo "armA run$i: ${d}s"
+            best=$(python3 -c "print(min($best,$d))")
+          done
+          echo "armA_best=$best" >> "$GITHUB_ENV"
+
+      - name: Arm B — the driver contract (the dispatch shape)
+        shell: bash
+        run: |
+          set -euo pipefail
+          img="${stem}.tfs"
+          best=999999
+          for i in 1 2 3; do
+            s=$(python3 -c 'import time; print(time.time())')
+            TEBAKO_RUNTIME_IMAGE="$img" "$stem" --tebako-entry /bin/python3 fib.py
+            e=$(python3 -c 'import time; print(time.time())')
+            d=$(python3 -c "print($e-$s)")
+            echo "armB run$i: ${d}s"
+            best=$(python3 -c "print(min($best,$d))")
+          done
+          echo "armB_best=$best" >> "$GITHUB_ENV"
+
+      - name: Arm D — arm B with PYTHONMALLOC=malloc
+        shell: bash
+        env:
+          PYTHONMALLOC: malloc
+        run: |
+          set -euo pipefail
+          img="${stem}.tfs"
+          best=999999
+          for i in 1 2 3; do
+            s=$(python3 -c 'import time; print(time.time())')
+            TEBAKO_RUNTIME_IMAGE="$img" "$stem" --tebako-entry /bin/python3 fib.py
+            e=$(python3 -c 'import time; print(time.time())')
+            d=$(python3 -c "print($e-$s)")
+            echo "armD run$i: ${d}s"
+            best=$(python3 -c "print(min($best,$d))")
+          done
+          echo "armD_best=$best" >> "$GITHUB_ENV"
+
+      - name: Arm C — sample the dispatch arm
+        shell: bash
+        run: |
+          set -euo pipefail
+          img="${stem}.tfs"
+          TEBAKO_RUNTIME_IMAGE="$img" "$stem" --tebako-entry /bin/python3 fib.py &
+          pid=$!
+          sleep 4
+          # sample the whole process tree: the driver re-execs, so parent
+          # and child both matter
+          sample "$pid" 20 -file sample-parent.txt >/dev/null 2>&1 || true
+          cpid=$(pgrep -P "$pid" | head -1 || true)
+          [ -n "$cpid" ] && sample "$cpid" 20 -file sample-child.txt >/dev/null 2>&1 || true
+          wait "$pid" || true
+          echo "=== parent sample (top) ==="; head -60 sample-parent.txt || true
+          echo "=== child sample (top) ==="; head -60 sample-child.txt || true
+
+      - name: The verdict
+        shell: bash
+        run: |
+          echo "armA (direct)      best: ${armA_best}s"
+          echo "armB (driver)      best: ${armB_best}s"
+          echo "armD (malloc)      best: ${armD_best}s"
+          python3 - <<'EOF'
+          import os
+          a=float(os.environ["armA_best"]); b=float(os.environ["armB_best"]); d=float(os.environ["armD_best"])
+          print(f"ratio B/A = {b/a:.2f}x   D/A = {d/a:.2f}x")
+          if b/a > 2 and d/a < 1.5:
+              print("VERDICT: the tax crosses the allocator — an interposed malloc on the dispatch path (x86_64-only); PYTHONMALLOC=malloc bypasses it")
+          elif b/a > 2:
+              print("VERDICT: the tax is the driver/preload layer itself, not the allocator — the sample stacks name it")
+          else:
+              print("VERDICT: no dispatch-path tax on this runner — the covenant's gap needs its exact harness re-run")
+          EOF
+
+      - name: Upload the evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: profile-x86_64-compute
+          path: |
+            sample-parent.txt
+            sample-child.txt
+            fib.py
+          if-no-files-found: warn
