@@ -66,6 +66,7 @@ module TebakoPythonBuilder
       # host_cpu lies, and every arch-keyed decision (the msys2
       # environment, the link-unit pid, the package name) follows the lie.
       @platform = arch ? TebakoPythonBuilder::Platform.new(RUBY_PLATFORM, arch) : TebakoPythonBuilder::Platform.new
+      @sqlite_pin = contract.sqlite
     end
 
     def run # rubocop:disable Metrics/MethodLength
@@ -84,7 +85,8 @@ module TebakoPythonBuilder
                                                    prefix: @prefix, tarball: tarball, src_sha256: sha256,
                                                    link_unit: link_unit, link_unit_dir: link_unit_dir,
                                                    repo_root: @repo_root, jobs: @jobs,
-                                                   macos_deployment_target: @macos_deployment_target)
+                                                   macos_deployment_target: @macos_deployment_target,
+                                                   sqlite_vendor: sqlite_vendor)
                                               .run
       finalize(build.exe_path)
       assemble_and_pack_image(build, sha256, link_unit, link_unit_dir, tfs)
@@ -132,6 +134,17 @@ module TebakoPythonBuilder
     def tfs_tool
       @tfs_tool ||= TebakoPythonBuilder::TfsTool.new(release: @link_unit_release, platform: @platform,
                                                      cache_dir: File.join(@prefix, "downloads"))
+    end
+
+    # The vendored static sqlite the POSIX legs' _sqlite3 links (the v1
+    # hermetic core's _sqlite3 disable, lifted — issue #120). The msys
+    # leg never consumes it (PythonBuild stages and consults it on POSIX
+    # only); its pin validation still runs here so a malformed pin fails
+    # closed on every leg alike.
+    def sqlite_vendor
+      @sqlite_vendor ||= TebakoPythonBuilder::SqliteVendor.new(pin: @sqlite_pin,
+                                                               cache_dir: File.join(@prefix, "downloads"),
+                                                               build_dir: File.join(@prefix, "sqlite3"))
     end
 
     # The shipped exe is the build tree's driver-linked interpreter,

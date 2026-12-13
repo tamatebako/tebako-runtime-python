@@ -47,14 +47,21 @@ module TebakoPythonBuilder
   #     rule, and $(TEBAKO_LIBS) is appended to its recipe;
   #   * the MODULE_*_LDFLAGS lines (configure's @MODULE_BLOCK@) are
   #     rewritten to absolute .a paths so the static extension set binds
-  #     static openssl/zlib (Mlibs);
+  #     static openssl/zlib (Mlibs) and _sqlite3 binds the vendored
+  #     static sqlite (SqliteVendor);
   #   * Modules/Setup.local pins the static extension set (_ssl _hashlib
-  #     zlib binascii) and the deterministic *disabled* list (the
-  #     host-asymmetric extensions: _bz2 _lzma _sqlite3 readline _curses
+  #     zlib binascii, plus _sqlite3 on POSIX against the vendored
+  #     static sqlite) and the deterministic *disabled* list (the
+  #     host-asymmetric extensions: _bz2 _lzma readline _curses
   #     _gdbm _dbm nis _tkinter _uuid, plus _ctypes on POSIX — the v1
   #     hermetic core; MSYS_ENABLED_MODULES re-enables _ctypes on
   #     windows-msys, where payloads reach host DLLs through it;
   #     everything else configure-detected dynamic rides the image).
+  #     _sqlite3's v1 disable is lifted (issue #120): the image always
+  #     stages the pure-python sqlite3 package `make install` ships, so
+  #     the disable surfaced as `ModuleNotFoundError: No module named
+  #     '_sqlite3'` on every shipped platform — the python-stdlib bench
+  #     workload's exit 1.
   #
   # Makefile.pre is the durable substitution target: makesetup regenerates
   # Makefile FROM Makefile.pre on the first make (the _MODLIBS_ copy), so
@@ -70,6 +77,14 @@ module TebakoPythonBuilder
     # the Makefile rewrite then pins to the static archives.
     STATIC_MODULES = ["_ssl _ssl.c", "_hashlib _hashopenssl.c",
                       "zlib zlibmodule.c", "binascii binascii.c"].freeze
+    # The vendored-sqlite extension's Setup.local line, POSIX only. The
+    # file list is identical across every catalog line (3.11.16/3.12.14/
+    # 3.13.15/3.14.7 Modules/Setup.stdlib.in — verified); the spelling is
+    # upstream's own module grammar, not a second hand-written copy of a
+    # source tree's value.
+    SQLITE3_SETUP_LINE = "_sqlite3 _sqlite/blob.c _sqlite/connection.c _sqlite/cursor.c " \
+                         "_sqlite/microprotocols.c _sqlite/module.c _sqlite/prepare_protocol.c " \
+                         "_sqlite/row.c _sqlite/statement.c _sqlite/util.c".freeze
     DISABLED_MODULES = %w[_bz2 _lzma _sqlite3 _ctypes _ctypes_test readline
                           _curses _curses_panel _gdbm _dbm nis _tkinter _uuid].freeze
 
@@ -82,6 +97,14 @@ module TebakoPythonBuilder
     # — a shared libffi-*.dll dependency would break the audience rule).
     # POSIX legs keep the v1 hermetic core.
     MSYS_ENABLED_MODULES = %w[_ctypes].freeze
+
+    # The POSIX legs re-enable these members of the v1 disabled set:
+    # _sqlite3 links the vendored static sqlite (SqliteVendor) — the
+    # host-symmetric provisioning that lifts the v1 disable (issue #120).
+    # The windows-msys leg keeps the disable for now (the windows python
+    # tier has not shipped; the ucrt64 sqlite provisioning is the
+    # follow-up).
+    POSIX_ENABLED_MODULES = %w[_sqlite3].freeze
 
     MARKER = "# --- tebako: the fs TU + driver link (factory substitution) ---"
 
@@ -144,7 +167,7 @@ module TebakoPythonBuilder
     DISPATCH_TAIL_DUP_FLAG = "-mllvm -tail-dup-pred-size=1000".freeze
 
     def initialize(platform:, python_version:, prefix:, tarball:, src_sha256:, # rubocop:disable Metrics/ParameterLists,Metrics/MethodLength
-                   link_unit:, link_unit_dir:, repo_root:, jobs: nil, macos_deployment_target: nil)
+                   link_unit:, link_unit_dir:, repo_root:, jobs: nil, macos_deployment_target: nil, sqlite_vendor: nil)
       @platform = platform
       @python_version = python_version
       @python = TebakoPythonBuilder::PythonVersion.new(python_version)
@@ -156,6 +179,7 @@ module TebakoPythonBuilder
       @repo_root = repo_root
       @jobs = jobs
       @macos_deployment_target = macos_deployment_target
+      @sqlite_vendor = sqlite_vendor
       @jit_env = {}
       @dispatch_tail_dup_probed = false
       @dispatch_tail_dup_flag = nil
@@ -169,6 +193,7 @@ module TebakoPythonBuilder
         apply_factory_patches if @platform.msys?
         gate_msys_socket_selectability if @platform.msys?
         gate_jit_toolchain if @python.jit?
+        stage_sqlite
         write_setup_local
         configure
         substitute_makefiles
@@ -253,11 +278,6 @@ module TebakoPythonBuilder
       raise TebakoPythonBuilder::Error.new(
         "no BUILDEXE in #{makefile} — configure's output is missing (the build did not run?)", 104
       )
-    end
-
-    def mlibs
-      @mlibs ||= TebakoPythonBuilder::Mlibs.new(platform: @platform, link_unit: @link_unit,
-                                                link_unit_dir: @link_unit_dir)
     end
 
     def ncores
@@ -384,16 +404,7 @@ module TebakoPythonBuilder
     # wins, so the *static* entries here override Setup.stdlib's shared
     # ones; the *disabled* section suppresses its modules wherever listed.
     def write_setup_local
-      lines = [
-        "# Written by tebako-runtime-python (PythonBuild) — the deterministic",
-        "# static/disabled extension contract of the v1 hermetic core.",
-        "*static*",
-        *STATIC_MODULES,
-        "*disabled*",
-        *(DISABLED_MODULES - (@platform.msys? ? MSYS_ENABLED_MODULES : [])),
-        ""
-      ]
-      File.write(File.join(src_dir, "Modules", "Setup.local"), lines.join("\n"))
+      File.write(File.join(src_dir, "Modules", "Setup.local"), setup_local_lines.join("\n"))
     end
 
     # The relocatable configure: the compiled-in prefix IS the mount root
@@ -479,7 +490,7 @@ module TebakoPythonBuilder
           "ac_cv_func_poll" => "no" }
       else
         {}
-      end.merge(@jit_env)
+      end.merge(@jit_env).merge(sqlite_configure_env)
     end
 
     # The probe itself, memoized (configure_env and substitute_makefiles
@@ -656,7 +667,6 @@ module TebakoPythonBuilder
         return
       end
 
-      rewrites = mlibs.modlib_rewrites
       substitutions = [
         [%r{^(\$\(BUILDPYTHON\):\s*)Programs/python\.o( \$\(LINK_PYTHON_DEPS\).*)$},
          "\\1Programs/tebako_python.o\\2"],
@@ -675,7 +685,7 @@ module TebakoPythonBuilder
         # 1144 on 3.13.15). Off-emscripten the wasm rules are dead weight;
         # "." keeps every expansion colon-free.
         [%r{^WASM_ASSETS_DIR=\.\$\(prefix\)$}, "WASM_ASSETS_DIR=."]
-      ] + rewrites.map { |key, value| [/^#{key}=.*$/, "#{key}=#{value}"] }
+      ] + modlib_rewrites.map { |key, value| [/^#{key}=.*$/, "#{key}=#{value}"] }
 
       targets.each do |path|
         content = File.read(path)
@@ -747,7 +757,7 @@ module TebakoPythonBuilder
       if @platform.msys? && content.match?(/^LIBS=.*(?<!\S)-lintl(?!\S)/)
         missing << "the static gettext binding (-lintl survived in LIBS)"
       end
-      mlibs.modlib_rewrites.each_key do |key|
+      modlib_rewrites.each_key do |key|
         missing << key unless content =~ /^#{key}=\S/
       end
       tail_dup = dispatch_tail_dup_append
@@ -856,6 +866,71 @@ module TebakoPythonBuilder
     end
 
     public
+
+    # The build's Mlibs accessor. Public: the vendored-sqlite wiring is
+    # specced through it (the mlibs_spec stubbing pattern).
+    def mlibs
+      @mlibs ||= TebakoPythonBuilder::Mlibs.new(platform: @platform, link_unit: @link_unit,
+                                                link_unit_dir: @link_unit_dir)
+    end
+
+    # The MODULE_*_LDFLAGS rewrites substituted into Makefile.pre and
+    # drift-guarded by verify_substitutions: Mlibs' static-archive set,
+    # plus the vendored sqlite's archive on POSIX (stage_sqlite has run
+    # by then — the run sequence stages before configure). Memoized: the
+    # substitute and verify passes must see the same map. Public: specced
+    # directly.
+    def modlib_rewrites
+      @modlib_rewrites ||= begin
+        rewrites = mlibs.modlib_rewrites
+        rewrites["MODULE__SQLITE3_LDFLAGS"] = @sqlite_vendor.archive_path unless @platform.msys?
+        rewrites
+      end
+    end
+
+    # The Setup.local lines (pure — the spec surface). The static set
+    # gains the vendored _sqlite3 line on POSIX (the leg that stages the
+    # archive); the disabled set loses the platform's re-enabled members
+    # (MSYS_ENABLED_MODULES on msys, POSIX_ENABLED_MODULES elsewhere).
+    def setup_local_lines
+      static = STATIC_MODULES.dup
+      static << SQLITE3_SETUP_LINE unless @platform.msys?
+      disabled = DISABLED_MODULES - (@platform.msys? ? MSYS_ENABLED_MODULES : POSIX_ENABLED_MODULES)
+      ["# Written by tebako-runtime-python (PythonBuild) — the deterministic",
+       "# static/disabled extension contract of the v1 hermetic core.",
+       "*static*",
+       *static,
+       "*disabled*",
+       *disabled,
+       ""]
+    end
+
+    # The vendored sqlite stage (POSIX only): fetch + verify + compile
+    # the pinned amalgamation into libsqlite3.a BEFORE configure, so
+    # configure's LIBSQLITE3_* overrides resolve and its AC_CHECK_LIB
+    # probes link against the archive. A missing vendor on a POSIX leg
+    # fails closed by name — never a silent fall-back to the v1 disable.
+    def stage_sqlite
+      return if @platform.msys?
+      if @sqlite_vendor.nil?
+        raise TebakoPythonBuilder::Error.new(
+          "no sqlite_vendor — the POSIX legs build _sqlite3 against the vendored static sqlite " \
+          "(contract.yml's sqlite: pin; issue #120)", 112
+        )
+      end
+
+      @sqlite_vendor.stage
+    end
+
+    # configure's sqlite detection overrides (POSIX only): pkg-config is
+    # bypassed and the vendored archive is what AC_CHECK_LIB links
+    # (SqliteVendor owns the -L rationale).
+    def sqlite_configure_env
+      return {} if @platform.msys?
+
+      { "LIBSQLITE3_CFLAGS" => @sqlite_vendor.configure_cflags,
+        "LIBSQLITE3_LIBS" => @sqlite_vendor.configure_libs }
+    end
 
     # The gh-158283 workaround's enablement probe (the constant block's
     # comment owns the mechanism AND the per-line channel table): compile

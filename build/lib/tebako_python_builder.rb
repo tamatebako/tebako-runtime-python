@@ -60,6 +60,7 @@ module TebakoPythonBuilder
   autoload :PythonBuild,     File.expand_path("tebako_python_builder/python_build", __dir__)
   autoload :PythonVersion,   File.expand_path("tebako_python_builder/python_version", __dir__)
   autoload :SourceFetcher,   File.expand_path("tebako_python_builder/source_fetcher", __dir__)
+  autoload :SqliteVendor,    File.expand_path("tebako_python_builder/sqlite_vendor", __dir__)
   autoload :SupportDlls,     File.expand_path("tebako_python_builder/support_dlls", __dir__)
   autoload :TfsTool,         File.expand_path("tebako_python_builder/tfs_tool", __dir__)
 end

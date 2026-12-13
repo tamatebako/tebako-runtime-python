@@ -169,7 +169,7 @@ macos_deployment_target: "14.0"
 # turned into libc's -1 + errno — no libc symbol, no allocation, no
 # loader lock. Every build leg links the driver that answers those
 # calls from the mounts without wedging glibc.
-link_unit_release: "v2.8.85"
+link_unit_release: "v2.8.102"
 
 # The tamatebako/python SOURCE release this factory consumes
 # (tfs-python-<version>-src[-<scenario>].tar.gz + SHA256SUMS,
@@ -234,7 +234,9 @@ source_release: "v0.3.8"
 # (this factory's adapter era-gates the hook on the run's tebako version;
 # the gem's parser reads both spellings forever, so the immutable
 # <= 0.2.x lines stay publishable and auditable as-is).
-release_tooling: "v0.5.1"
+# v0.5.6: the signing tool comes from the newest tebako release that CARRIES it —
+# never a half-published one (v0.17.23 lost its macOS sign legs to that window).
+release_tooling: "v0.5.6"
 
 # The python version catalog this factory builds and publishes. Mirrors
 # tamatebako/python's versions.yml at source release v0.3.6 (3.11.16,
@@ -268,3 +270,20 @@ python:
   catalog: ["3.11.16", "3.12.14", "3.13.15", "3.14.7", "3.13.15-jit", "3.14.7-jit"]
   full: ["3.11.16", "3.12.14", "3.13.15", "3.14.7", "3.13.15-jit", "3.14.7-jit"]
   tidy: ["3.13.15"]
+
+# The sqlite amalgamation the POSIX legs vendor for the _sqlite3
+# extension (SqliteVendor): the v1 hermetic core's _sqlite3 disable,
+# lifted (issue #120 — the image always stages the pure-python sqlite3
+# package `make install` ships, so the disable surfaced as
+# ModuleNotFoundError: '_sqlite3' on every shipped platform — the
+# python-stdlib bench workload's exit 1). Vendored, not toolchain-
+# resolved, because the tpkg-builder containers ship no sqlite dev
+# archive and macOS's SDK offers only a DYNAMIC libsqlite3 (a runtime
+# dependency the audience rule forbids); one pinned tarball compiles
+# identically on every leg. sqlite.org publishes the tarball's SHA3-256;
+# this pin is its SHA2-256 — the factory's verification algorithm.
+# sqlite-autoconf-3540100.tar.gz == SQLite 3.54.1.
+sqlite:
+  version: "3.54.1"
+  url: "https://sqlite.org/2026/sqlite-autoconf-3540100.tar.gz"
+  sha256: "926ef8d3eab93fbf6e06011901273eec076b25594a4e1cdadd50c987f4f6d64e"
