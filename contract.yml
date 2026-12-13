@@ -234,7 +234,9 @@ source_release: "v0.3.8"
 # (this factory's adapter era-gates the hook on the run's tebako version;
 # the gem's parser reads both spellings forever, so the immutable
 # <= 0.2.x lines stay publishable and auditable as-is).
-release_tooling: "v0.5.1"
+# v0.5.6: the signing tool comes from the newest tebako release that CARRIES it —
+# never a half-published one (v0.17.23 lost its macOS sign legs to that window).
+release_tooling: "v0.5.6"
 
 # The python version catalog this factory builds and publishes. Mirrors
 # tamatebako/python's versions.yml at source release v0.3.6 (3.11.16,
