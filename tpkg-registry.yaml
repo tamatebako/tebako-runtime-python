@@ -355,6 +355,28 @@ payloads:
         sha256: e361335e346033f3658bf2acb8f42610e67faf41827f998e2cbf67cf83869aec
     release:
       ref: tfs:github:tamatebako/tebako-runtime-python:v0.3.6
+  - version: 3.11.16-0.3.7
+    platforms:
+      aarch64-linux-gnu:
+        artifact: tebako-runtime-0.3.7-python-3.11.16-linux-gnu-arm64.tfs
+        sha256: d83f1d8bf209efca0720d4aac9119cb7d879121aad8ecde302efd05629eecc35
+      aarch64-linux-musl:
+        artifact: tebako-runtime-0.3.7-python-3.11.16-linux-musl-arm64.tfs
+        sha256: 476043289b90022246385b55edb08aa6c2f540499951a4e735bdd286adf21e13
+      aarch64-macos:
+        artifact: tebako-runtime-0.3.7-python-3.11.16-macos-arm64.tfs
+        sha256: bafef9359615a6d657aa9277b4636cc1d354772bfc9617ea61429b9d7e189d35
+      x86_64-linux-gnu:
+        artifact: tebako-runtime-0.3.7-python-3.11.16-linux-gnu-x86_64.tfs
+        sha256: e7a78f75f7b72778cd630142fa874de226366c64d9bf7aeaae89a9b21e2819f2
+      x86_64-linux-musl:
+        artifact: tebako-runtime-0.3.7-python-3.11.16-linux-musl-x86_64.tfs
+        sha256: c39f3410eed6d7b11b2c2f7baa3ec4514374ff61f7e30b07c8b0fee501228ed0
+      x86_64-macos:
+        artifact: tebako-runtime-0.3.7-python-3.11.16-macos-x86_64.tfs
+        sha256: bfeb35fa8d04eb4a4f3b2138caab435b62bed77cb40c01d8b88335133599b8e4
+    release:
+      ref: tfs:github:tamatebako/tebako-runtime-python:v0.3.7
   - version: 3.12.14-0.2.0
     platforms:
       aarch64-linux-gnu:
@@ -685,6 +707,28 @@ payloads:
         sha256: 76c671010c17e36b639e7889d79c6dd589b8244c881e0b27e1852770eee9ae27
     release:
       ref: tfs:github:tamatebako/tebako-runtime-python:v0.3.6
+  - version: 3.12.14-0.3.7
+    platforms:
+      aarch64-linux-gnu:
+        artifact: tebako-runtime-0.3.7-python-3.12.14-linux-gnu-arm64.tfs
+        sha256: 4daf646904335fe68f321e7a0a9ce7d16b2cf5240add1d2e2406bbdde0af9811
+      aarch64-linux-musl:
+        artifact: tebako-runtime-0.3.7-python-3.12.14-linux-musl-arm64.tfs
+        sha256: 7255206fed7024e556387eb8d6c21c0b9a892246f8806792a9071b8652e9f934
+      aarch64-macos:
+        artifact: tebako-runtime-0.3.7-python-3.12.14-macos-arm64.tfs
+        sha256: 352ba13c006cec9fed78b09fb53871fa606af9167447db781169a9d21ddb39c7
+      x86_64-linux-gnu:
+        artifact: tebako-runtime-0.3.7-python-3.12.14-linux-gnu-x86_64.tfs
+        sha256: 7ebd691bd676f158868a9923da7448b3ac1ad1d2b3d9bfa07b749cabe70f523d
+      x86_64-linux-musl:
+        artifact: tebako-runtime-0.3.7-python-3.12.14-linux-musl-x86_64.tfs
+        sha256: eecb73e2f9c2034379cb8846a7e79a86beaeacd66fce5ef74031d276154fa9b0
+      x86_64-macos:
+        artifact: tebako-runtime-0.3.7-python-3.12.14-macos-x86_64.tfs
+        sha256: 22b41f0c9748d853ae7333addc27681bce82c4c2543e903c80e796f76504efd3
+    release:
+      ref: tfs:github:tamatebako/tebako-runtime-python:v0.3.7
   - version: 3.13.15-jit-0.2.0
     platforms:
       aarch64-linux-gnu:
@@ -925,6 +969,22 @@ payloads:
         sha256: 1bedfaedcbe1fd9742cfc0aa875111da57d3d54768ff2dbd2a3dd7fc2cb92f86
     release:
       ref: tfs:github:tamatebako/tebako-runtime-python:v0.3.6
+  - version: 3.13.15-jit-0.3.7
+    platforms:
+      aarch64-linux-gnu:
+        artifact: tebako-runtime-0.3.7-python-3.13.15-jit-linux-gnu-arm64.tfs
+        sha256: 18b7b63f44029f4b4a42fc7d4a4f8f401ee6e9d56b1bb7b31f6ec9e4ec65cde8
+      aarch64-macos:
+        artifact: tebako-runtime-0.3.7-python-3.13.15-jit-macos-arm64.tfs
+        sha256: ed67fd70481f29e3ced82451fc0ae3051674e799343b6dd5a1a7984812a8b2c5
+      x86_64-linux-gnu:
+        artifact: tebako-runtime-0.3.7-python-3.13.15-jit-linux-gnu-x86_64.tfs
+        sha256: 63d6b67fed0a96369eebd2bf2639fa3ff4bdb894b5df7ccac30704ccad7e63ba
+      x86_64-macos:
+        artifact: tebako-runtime-0.3.7-python-3.13.15-jit-macos-x86_64.tfs
+        sha256: 829f4a0465f6de683b3d4dd1b47193b7137f65f2df0b0334a7a6d1180297dba0
+    release:
+      ref: tfs:github:tamatebako/tebako-runtime-python:v0.3.7
   - version: 3.13.15-0.2.0
     platforms:
       aarch64-linux-gnu:
@@ -1255,6 +1315,28 @@ payloads:
         sha256: 3678ec5ba9e75224f5df7417f1f0323591a31ef466273cf6661d78ceeee3cf78
     release:
       ref: tfs:github:tamatebako/tebako-runtime-python:v0.3.6
+  - version: 3.13.15-0.3.7
+    platforms:
+      aarch64-linux-gnu:
+        artifact: tebako-runtime-0.3.7-python-3.13.15-linux-gnu-arm64.tfs
+        sha256: 8973257f1de496f791d2726605d5136b38c2b9edfa9b0e726d97ac0d67fce781
+      aarch64-linux-musl:
+        artifact: tebako-runtime-0.3.7-python-3.13.15-linux-musl-arm64.tfs
+        sha256: 32432beb59a7db8b8bfb75b656d2400b5f18e7489bc990924ea1b9199575d4f7
+      aarch64-macos:
+        artifact: tebako-runtime-0.3.7-python-3.13.15-macos-arm64.tfs
+        sha256: c96c3dc273a35727bfc6692b17cfa1b118e62ba5bf9e7445e21175e5cb957238
+      x86_64-linux-gnu:
+        artifact: tebako-runtime-0.3.7-python-3.13.15-linux-gnu-x86_64.tfs
+        sha256: 4340f9b4481406fb87957ad807ad8fc1770ef1e77de624941179b429c7d78a38
+      x86_64-linux-musl:
+        artifact: tebako-runtime-0.3.7-python-3.13.15-linux-musl-x86_64.tfs
+        sha256: 3676c821bcf3bed392be004c68a918010f16a68d893471bb75e952acf2f94308
+      x86_64-macos:
+        artifact: tebako-runtime-0.3.7-python-3.13.15-macos-x86_64.tfs
+        sha256: 151704520df32ce2b8fd8abaac882af7b1a68affa4f86b7b98c252c2950c5810
+    release:
+      ref: tfs:github:tamatebako/tebako-runtime-python:v0.3.7
   - version: 3.14.7-jit-0.2.0
     platforms:
       aarch64-linux-gnu:
@@ -1495,6 +1577,22 @@ payloads:
         sha256: 27671eb7dd816f44f3423f3f33a0da3aa9973d005b1638eab2b4ea1c66963131
     release:
       ref: tfs:github:tamatebako/tebako-runtime-python:v0.3.6
+  - version: 3.14.7-jit-0.3.7
+    platforms:
+      aarch64-linux-gnu:
+        artifact: tebako-runtime-0.3.7-python-3.14.7-jit-linux-gnu-arm64.tfs
+        sha256: d641c9227b5e23a6cd456793ea74a7e0d6970eccb1e7fcc6f31e36f51fa319e1
+      aarch64-macos:
+        artifact: tebako-runtime-0.3.7-python-3.14.7-jit-macos-arm64.tfs
+        sha256: f9ef70ce94af982b7df3b82fb524b81f6b51f140605e0e3c5c459acf6b628806
+      x86_64-linux-gnu:
+        artifact: tebako-runtime-0.3.7-python-3.14.7-jit-linux-gnu-x86_64.tfs
+        sha256: 81fac6282f5f988ec69b6d19a5df8ad790cda49c37a9c41972c6bbe81d6c35db
+      x86_64-macos:
+        artifact: tebako-runtime-0.3.7-python-3.14.7-jit-macos-x86_64.tfs
+        sha256: de6b8ef1c25da25eadb4fd308d158df0b7bc79d5837bc64ca87bb0945bed1c74
+    release:
+      ref: tfs:github:tamatebako/tebako-runtime-python:v0.3.7
   - version: 3.14.7-0.2.0
     platforms:
       aarch64-linux-gnu:
@@ -1897,6 +1995,34 @@ payloads:
         sha256: 4672a29705fe98926c23ccdf7716abe79738baf11fc991240003ef95477e076d
     release:
       ref: tfs:github:tamatebako/tebako-runtime-python:v0.3.6
+  - version: 3.14.7-0.3.7
+    platforms:
+      aarch64-linux-gnu:
+        artifact: tebako-runtime-0.3.7-python-3.14.7-linux-gnu-arm64.tfs
+        sha256: f67db923c987deafe3f9e798dcaf986f61cd0f8c152981d707ed35e6ecf2a79c
+      aarch64-linux-musl:
+        artifact: tebako-runtime-0.3.7-python-3.14.7-linux-musl-arm64.tfs
+        sha256: 403879fa645013d1eabb35868ff368ce4fa658f3a1b40aaec668ca3963d48158
+      aarch64-macos:
+        artifact: tebako-runtime-0.3.7-python-3.14.7-macos-arm64.tfs
+        sha256: b8583b50ac1c6a87b7743b29faa6efae5b17df7333d4433e35804d25496a0306
+      aarch64-windows-ucrt:
+        artifact: tebako-runtime-0.3.7-python-3.14.7-windows-ucrt-arm64.tfs
+        sha256: 6785d46f8f7da47658f5708096d4d5e0e4699502ea1ec29cab38c8a217d4c70b
+      x86_64-linux-gnu:
+        artifact: tebako-runtime-0.3.7-python-3.14.7-linux-gnu-x86_64.tfs
+        sha256: 5ef6482e4f939cfeec6fe286e9cb808285c6d649877a399c75063cc86a17132d
+      x86_64-linux-musl:
+        artifact: tebako-runtime-0.3.7-python-3.14.7-linux-musl-x86_64.tfs
+        sha256: 6e1a154872272241919f657259582bc9dcd704901011260a1cac8c14f41363fb
+      x86_64-macos:
+        artifact: tebako-runtime-0.3.7-python-3.14.7-macos-x86_64.tfs
+        sha256: 7cf477a2ffdb27b8164782a2f7ad4b66687b132dd7a208d4067b95224b375424
+      x86_64-windows-ucrt:
+        artifact: tebako-runtime-0.3.7-python-3.14.7-windows-ucrt64.tfs
+        sha256: 4f7e0573746b13ef7be4bf42da5f589a223fe3f792c6bba09b324989495cd541
+    release:
+      ref: tfs:github:tamatebako/tebako-runtime-python:v0.3.7
   engine: python
-  default: 3.14.7-0.3.6
+  default: 3.14.7-0.3.7
   implementation: cpython
