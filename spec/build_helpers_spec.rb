@@ -47,7 +47,7 @@ RSpec.describe TebakoPythonBuilder::BuildHelpers do
     end
   end
 
-  before { stub_const("#{described_class}::READ_URL_BACKOFF_BASE", 0) }
+  before { stub_const("#{described_class}::READ_URL_BACKOFF_SLEEPS", Array.new(13, 0)) }
 
   describe ".read_url" do
     it "returns the body on a first-try success" do
@@ -62,7 +62,7 @@ RSpec.describe TebakoPythonBuilder::BuildHelpers do
       server = StubHttpServer.new([["429 Too Many Requests", "rate limited", {}], ["200 OK", "payload", {}]])
       expect do
         expect(described_class.read_url(server.url, code: 1)).to eq("payload")
-      end.to output(%r{attempt 1/3 failed fetching #{Regexp.escape(server.url)}: 429}).to_stderr
+      end.to output(%r{attempt 1/14 failed fetching #{Regexp.escape(server.url)}: 429}).to_stderr
       expect(server.requests.size).to eq(2)
     ensure
       server.stop
@@ -76,36 +76,53 @@ RSpec.describe TebakoPythonBuilder::BuildHelpers do
       server.stop
     end
 
-    it "fails closed on a permanent 404 without retrying" do
-      server = StubHttpServer.new([["404 Not Found", "nope", {}]])
+    it "retries a 404 through the propagation budget, then fails closed" do
+      # A fresh release's CDN 404s while the asset propagates — the
+      # default class retries it; a truly absent asset exhausts the
+      # budget and fails closed, named.
+      server = StubHttpServer.new(Array.new(14, ["404 Not Found", "nope", {}]))
       expect { described_class.read_url(server.url, code: 1) }
         .to raise_error(TebakoPythonBuilder::Error, %r{404 Not Found fetching #{Regexp.escape(server.url)}})
-      expect(server.requests.size).to eq(1)
+      expect(server.requests.size).to eq(14)
     ensure
       server.stop
     end
 
-    it "retries a 404 only when the caller names it transient" do
-      # The release-API lookup rides this arm: the endpoint answers 404
-      # under load, and one such answer used to kill a whole matrix leg.
-      server = StubHttpServer.new([["404 Not Found", "nope", {}], ["200 OK", "{\"assets\":[]}", {}]])
+    it "retries the propagation class by default (a fresh release's 403)" do
+      server = StubHttpServer.new([["403 Forbidden", "propagating", {}], ["200 OK", "payload", {}]])
+      expect do
+        expect(described_class.read_url(server.url, code: 1)).to eq("payload")
+      end.to output(%r{attempt 1/14 failed fetching #{Regexp.escape(server.url)}: 403}).to_stderr
+      expect(server.requests.size).to eq(2)
+    ensure
+      server.stop
+    end
+
+    it "fails fast on a non-retryable status, and retries one the caller names" do
+      server = StubHttpServer.new([["400 Bad Request", "nope", {}]])
+      expect { described_class.read_url(server.url, code: 1) }
+        .to raise_error(TebakoPythonBuilder::Error, %r{400 Bad Request fetching #{Regexp.escape(server.url)}})
+      expect(server.requests.size).to eq(1)
+      server.stop
+
+      server = StubHttpServer.new([["410 Gone", "moved", {}], ["200 OK", "payload", {}]])
       expect do
         expect(
-          described_class.read_url(server.url, code: 1, retry_extra_statuses: [404])
-        ).to eq("{\"assets\":[]}")
-      end.to output(%r{attempt 1/3 failed fetching #{Regexp.escape(server.url)}: 404}).to_stderr
+          described_class.read_url(server.url, code: 1, retry_extra_statuses: [410])
+        ).to eq("payload")
+      end.to output(%r{attempt 1/14 failed fetching #{Regexp.escape(server.url)}: 410}).to_stderr
       expect(server.requests.size).to eq(2)
     ensure
       server.stop
     end
 
     it "exhausts the budget on persistent 503s, naming the url" do
-      server = StubHttpServer.new(Array.new(3, ["503 Service Unavailable", "down", {}]))
+      server = StubHttpServer.new(Array.new(14, ["503 Service Unavailable", "down", {}]))
       expect do
         expect { described_class.read_url(server.url, code: 1) }
           .to raise_error(TebakoPythonBuilder::Error, %r{503 Service Unavailable fetching #{Regexp.escape(server.url)}})
-      end.to output(/attempt 1\/3 .*attempt 2\/3/m).to_stderr
-      expect(server.requests.size).to eq(3)
+      end.to output(/attempt 1\/14 .*attempt 13\/14/m).to_stderr
+      expect(server.requests.size).to eq(14)
     ensure
       server.stop
     end
@@ -118,7 +135,7 @@ RSpec.describe TebakoPythonBuilder::BuildHelpers do
       expect do
         expect { described_class.read_url(url, code: 1) }
           .to raise_error(TebakoPythonBuilder::Error, /Errno::ECONNREFUSED.*#{Regexp.escape(url)}/)
-      end.to output(/attempt 1\/3 .*attempt 2\/3/m).to_stderr
+      end.to output(/attempt 1\/14 .*attempt 13\/14/m).to_stderr
     end
   end
 end
