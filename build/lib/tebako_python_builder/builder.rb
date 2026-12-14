@@ -37,7 +37,8 @@ module TebakoPythonBuilder
   # (ImageBuilder/ImagePackager), and emit the package sidecars
   # (the image's store-shape .sha256, the exe's .abi facet, the era-2
   # .contract.yaml provenance card the release pipeline folds into the
-  # manifest entry).
+  # manifest entry). The run's last act is the package-artifact gate
+  # (assert_package_artifacts): exit 0 must mean the artifacts exist.
   class Builder
     # The era-2 contract card constants (spec 18 C2): what this factory
     # builds. Written into every package's .contract.yaml sidecar and
@@ -93,6 +94,7 @@ module TebakoPythonBuilder
       write_image_sidecar
       write_abi_sidecar(build)
       write_contract_sidecar(tarball, sha256, link_unit)
+      assert_package_artifacts
       @output = output
       puts "-- Runtime package: #{output}"
       puts "-- Runtime env image: #{image_output}"
@@ -112,6 +114,39 @@ module TebakoPythonBuilder
     # runtime executable (the image era's only filesystem image).
     def image_output
       "#{output.sub(/\.exe\z/, "")}.tfs"
+    end
+
+    # The package-artifact gate (tamatebako/tebako-runtime-python#139): a
+    # run reaching its end MUST have produced the whole package set — the
+    # runtime exe, the env image, and the msys leg's DLL — each present
+    # and non-empty, and the exe of the platform's executable kind
+    # (Platform#exe_magics). The windows-11-arm legs can lose a mid-build
+    # process kill in the msys2 status chain, so a build "succeeds" over
+    # nothing (run 49187839942: `make -j 4` died ~35 s in with no error
+    # output anywhere, build_runtime exited 0, and the missing exe
+    # surfaced one step later at the spec 34 §7.3 sign staging). Exit 0
+    # must mean the artifacts exist — on every platform and invocation
+    # shape. The CI step's own post-build assertion is the survivor-layer
+    # half (this process can be the one killed): it retries the build
+    # once and then fails by name. Public: the spec seam (builder_spec).
+    def assert_package_artifacts
+      artifacts = [output, image_output]
+      artifacts << "#{output.sub(/\.exe\z/, "")}.dll" if @platform.msys?
+      absent = artifacts.reject { |path| File.file?(path) && File.size?(path) }
+      unless absent.empty?
+        raise TebakoPythonBuilder::Error.new(
+          "the build produced nothing: no runtime artifact at #{absent.join(", ")} " \
+          "(a reported-success run must carry the whole package set — tamatebako/tebako-runtime-python#139)", 132
+        )
+      end
+
+      head = File.binread(output, 4)
+      return if @platform.exe_magics.any? { |magic| head.start_with?(magic) }
+
+      raise TebakoPythonBuilder::Error.new(
+        "the runtime executable at #{output} is not a #{@platform.host_id} executable " \
+        "(leading bytes #{head.unpack1("H8")}) — the build produced a wrong-kind artifact", 132
+      )
     end
 
     private

@@ -29,4 +29,24 @@ RSpec.describe ".github/workflows/_build-platform.yml" do
                       "a tebako-runtime-<ver>- compose site does not thread the lang_infix output"
     end
   end
+
+  # The silent-build gate (tamatebako/tebako-runtime-python#139): run
+  # 49187839942's windows-arm64 leg reported a successful build with no
+  # runtime exe produced (the killed `make -j 4` read back as exit 0
+  # through the emulated msys2 status chain), surfacing one step later at
+  # the spec 34 §7.3 sign staging. The build step must itself gate the
+  # artifact it exists to produce: compose the leg's contract exe path,
+  # retry the build ONCE on a reported-success miss (the flake is
+  # transient), then fail by name — and assert the artifact's kind.
+  it "the windows build step fails by name when the build produced nothing (#139)" do
+    build = workflow.fetch("jobs").fetch("build")
+    step = build.fetch("steps").find { |s| s["id"] == "build-windows" }
+    run = step.fetch("run")
+    expect(run).to include('exe="runtime-packages/tebako-runtime-${{ needs.compute.outputs.tebako_version }}-' \
+                           '${{ needs.compute.outputs.lang_infix }}${{ matrix.python }}-${{ matrix.host_id }}.exe"')
+    expect(run).to include("retrying the build once")
+    expect(run).to include("no runtime executable at $exe — the build produced nothing")
+    expect(run).to include('[ -s "$exe" ] || { echo "::error::')
+    expect(run).to include('[ "$(head -c 2 "$exe")" = "MZ" ]')
+  end
 end

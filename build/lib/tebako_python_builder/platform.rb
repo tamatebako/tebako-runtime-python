@@ -102,6 +102,22 @@ module TebakoPythonBuilder
       !@msys
     end
 
+    # The accepted leading bytes of the platform's runtime executable
+    # kind — the package-artifact gate's "expected kind" probe
+    # (Builder#assert_package_artifacts): a PE's DOS magic on msys, the
+    # ELF magic on linux, the 64-bit Mach-O little-endian magic on macos
+    # (this toolchain links thin 64-bit images only). An array so a probe
+    # matches any accepted spelling.
+    def exe_magics
+      if @msys
+        ["MZ".b]
+      elsif @macos
+        ["\xcf\xfa\xed\xfe".b]
+      else
+        ["\x7fELF".b]
+      end
+    end
+
     def ncores
       if @ncores.nil?
         if @macos
