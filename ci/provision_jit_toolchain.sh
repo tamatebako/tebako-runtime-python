@@ -70,6 +70,12 @@ esac
 
 note() { echo "provision_jit_toolchain: $*"; }
 
+# The pinned downloads ride the ONE fetch helper (tools/fetch_release_asset):
+# a fresh release's CDN 403/404 is propagation (read-after-write), retried
+# against a ~10-minute budget; a completed body is then digest-pinned by the
+# caller — a mismatch is terminal, never a refetch (fail closed).
+FETCH="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/tools/fetch_release_asset"
+
 # A host python >= 3.11 resolvable the way configure searches
 # (versioned names first, bare python3 last).
 have_host_python() {
@@ -101,9 +107,10 @@ case "${TPKB_FAMILY:-}" in
         echo "provision_jit_toolchain: /etc/os-release carries no VERSION_CODENAME" >&2
         exit 2
       }
-      curl -fsSL --retry 5 --retry-delay 5 --retry-connrefused \
-        https://apt.llvm.org/llvm-snapshot.gpg.key |
-        gpg --yes --dearmor -o /usr/share/keyrings/llvm.gpg
+      llvm_key="$(mktemp)"
+      "$FETCH" https://apt.llvm.org/llvm-snapshot.gpg.key "$llvm_key"
+      gpg --yes --dearmor -o /usr/share/keyrings/llvm.gpg "$llvm_key"
+      rm -f "$llvm_key"
       echo "deb [signed-by=/usr/share/keyrings/llvm.gpg] http://apt.llvm.org/${codename}/ llvm-toolchain-${codename}-${MAJOR} main" \
         > "/etc/apt/sources.list.d/llvm${MAJOR}.list"
       apt-get -o Acquire::Retries=3 update
@@ -125,9 +132,9 @@ case "${TPKB_FAMILY:-}" in
           exit 2
           ;;
       esac
-      curl -fsSL --retry 5 --retry-delay 5 --retry-connrefused \
+      "$FETCH" \
         "https://github.com/astral-sh/python-build-standalone/releases/download/${pbs_tag}/${pbs_name}.tar.gz" \
-        -o /tmp/host-python.tar.gz
+        /tmp/host-python.tar.gz
       echo "${pbs_sha}  /tmp/host-python.tar.gz" | sha256sum -c -
       tar -xzf /tmp/host-python.tar.gz -C /opt
       ln -sf /opt/python/bin/python3.13 /usr/local/bin/python3.13

@@ -40,16 +40,23 @@ module TebakoPythonBuilder
   module BuildHelpers
     MAX_REDIRECTS = 5
 
-    # A fetch's transient-failure budget: bounded attempts with backoff
-    # (the delay is BACKOFF_BASE**attempt seconds) for the failures a
-    # retry can honestly fix — 408/429/5xx responses and transport-level
-    # errors. Every other 4xx is permanent and fails closed on the first
-    # attempt. Each failed attempt is named on stderr as it happens, so
-    # the raw log carries the cause even when a later annotation channel
-    # drops it.
-    READ_URL_ATTEMPTS = 3
-    READ_URL_BACKOFF_BASE = 2
-    READ_URL_RETRYABLE_STATUSES = [408, 429].freeze
+    # A fetch's transient-failure budget: 14 attempts with a bounded
+    # backoff schedule (sleeps 5 10 20 30 45 then 60 s — 590 s of
+    # waiting, ~10 minutes with transfer time; an in-flight transfer is
+    # never capped by the budget, read_timeout guards only a truly stuck
+    # connection) for the failures a retry can honestly fix —
+    # transport-level errors and the propagation/transient HTTP class
+    # (403, 404, 408, 409, 425, 429, 5xx). A fresh release's CDN answers
+    # 403/404 while the asset propagates (read-after-write — the jruby
+    # v2.8.103 tag run's image leg died fetching a live asset,
+    # tebako-packages/hello-runtimes#45 is the same class), and every
+    # pin-roll PR opens within minutes of the release it pins. Every
+    # other 4xx is permanent and fails closed on the first attempt. Each
+    # failed attempt is named on stderr as it happens, so the raw log
+    # carries the cause even when a later annotation channel drops it.
+    READ_URL_ATTEMPTS = 14
+    READ_URL_BACKOFF_SLEEPS = [5, 10, 20, 30, 45, 60, 60, 60, 60, 60, 60, 60, 60].freeze
+    READ_URL_RETRYABLE_STATUSES = [403, 404, 408, 409, 425, 429].freeze
     READ_URL_RETRYABLE_ERRORS = [
       EOFError, Net::HTTPBadResponse, OpenSSL::SSL::SSLError, SocketError,
       SystemCallError, Timeout::Error
@@ -131,10 +138,10 @@ module TebakoPythonBuilder
         raise
       end
 
-      # `retry_extra_statuses` names 4xx codes THIS caller treats as
-      # transient (the GitHub release API answers 404 under load and for a
-      # token that cannot see the repository at that instant). The default
-      # stays empty: a missing asset must fail closed on the first attempt.
+      # `retry_extra_statuses` names ADDITIONAL 4xx codes THIS caller
+      # treats as transient, on top of the default propagation class
+      # (READ_URL_RETRYABLE_STATUSES). A code outside both lists fails
+      # closed on the first attempt.
       def read_url(url, code:, redirects_left: MAX_REDIRECTS, headers: {}, retry_extra_statuses: []) # rubocop:disable Metrics/MethodLength
         uri = URI.parse(url)
         return read_file_url(uri, code) if uri.scheme == "file"
@@ -178,7 +185,7 @@ module TebakoPythonBuilder
       def retry_attempt(url, attempt, reason)
         return false if attempt >= READ_URL_ATTEMPTS
 
-        delay = READ_URL_BACKOFF_BASE**attempt
+        delay = READ_URL_BACKOFF_SLEEPS[attempt - 1] || 60
         warn "attempt #{attempt}/#{READ_URL_ATTEMPTS} failed fetching #{url}: #{reason} — retrying in #{delay}s"
         sleep delay
         true
@@ -217,18 +224,17 @@ module TebakoPythonBuilder
         token = ENV.fetch("GITHUB_TOKEN", nil) || ENV.fetch("GH_TOKEN", nil)
         headers["Authorization"] = "Bearer #{token}" if token && !token.empty?
 
-        # The release lookup rides the 404-retry budget: this endpoint
-        # answers 404 transiently (API propagation and shared-IP rate
-        # limits), and one such answer used to kill every matrix leg.
+        # The release lookup rides the default propagation budget: this
+        # endpoint answers 404 transiently (API propagation and shared-IP
+        # rate limits), and one such answer used to kill every matrix leg.
         #
-        # 403 rides it too, for the same reason and a sharper one: GitHub
-        # answers a spent quota with 403 (`x-ratelimit-remaining: 0`), not
-        # 429 — and the token budget is per-token across every leg, so
-        # treating it as a dead upstream stopped a whole matrix on one
-        # exhausted minute (tebako-runtime-python#67).
-        data = JSON.parse(
-          read_url(url, code: code, headers: headers, retry_extra_statuses: [404, 403])
-        )
+        # 403 is in the default retryable class too, for a sharper reason
+        # than propagation: GitHub answers a spent quota with 403
+        # (`x-ratelimit-remaining: 0`), not 429 — and the token budget is
+        # per-token across every leg, so treating it as a dead upstream
+        # stopped a whole matrix on one exhausted minute
+        # (tebako-runtime-python#67).
+        data = JSON.parse(read_url(url, code: code, headers: headers))
         (data["assets"] || []).each_with_object({}) do |asset, acc|
           digest = asset["digest"].to_s
           acc[asset["name"]] = digest.delete_prefix("sha256:") if digest.start_with?("sha256:")
