@@ -66,6 +66,16 @@ RSpec.describe TebakoPythonBuilder::Platform do
     end
   end
 
+  describe "#exe_magics" do
+    it "names the platform's executable kind (the package-artifact gate's probe, #139)" do
+      expect(described_class.new("x86_64-w64-mingw32", "x86_64").exe_magics).to eq(["MZ".b])
+      expect(described_class.new("aarch64-w64-mingw32", "aarch64").exe_magics).to eq(["MZ".b])
+      expect(described_class.new("x86_64-pc-linux-gnu", "x86_64").exe_magics).to eq(["\x7fELF".b])
+      expect(described_class.new("x86_64-alpine-linux-musl", "x86_64").exe_magics).to eq(["\x7fELF".b])
+      expect(described_class.new("arm64-apple-darwin24", "arm64").exe_magics).to eq(["\xcf\xfa\xed\xfe".b])
+    end
+  end
+
   describe "#msys_env" do
     it "names ucrt64 on the x86_64 mingw host and clangarm64 on the arm64 one" do
       expect(described_class.new("x86_64-w64-mingw32", "x86_64").msys_env).to eq("ucrt64")

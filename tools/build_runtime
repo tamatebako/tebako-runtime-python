@@ -68,7 +68,9 @@
 # · 121/122 source fetch (sha mismatch / download)
 # · 123 link-unit miss/download · 124 link-unit sha mismatch/incomplete
 # · 125 tfs CLI fetch/verify · 130 msys dll staging · 131 image
-# assemble/pack · 141/143 boot smoke (tools/boot_smoke).
+# assemble/pack · 132 package-artifact gate (a reported-success run
+# produced no/wrong-kind artifacts — #139) · 141/143 boot smoke
+# (tools/boot_smoke).
 #
 # Usage:
 #   tools/build_runtime --python 3.13.15 [--output PATH] [--prefix DIR]
