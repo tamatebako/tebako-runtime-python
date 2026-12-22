@@ -734,11 +734,16 @@ module TebakoPythonBuilder
     # conversion, matching the shipped POSIX shape; wide-argv parity is
     # a recorded follow-up.)
     def exe_recipe_substitution
+      # CPython 3.15 split the exe's link flags out of PY_CORE_LDFLAGS
+      # into PY_CORE_EXE_LDFLAGS (configure.ac's CONFIGURE_EXE_LDFLAGS
+      # probe); the recipe's shape is otherwise unchanged. Match either
+      # spelling so the driver link lands on every catalog line.
+      exe_ldflags = '\$\(PY_CORE_(?:EXE_)?LDFLAGS\)'
       if @platform.msys?
-        [/^(\t\$\(LINKCC\) \$\(PY_CORE_LDFLAGS\) \$\(LINKFORSHARED\)) -municode( -o \$@ )Programs\/python\.o( \$\(LINK_PYTHON_OBJS\) \$\(LIBS\) \$\(MODLIBS\) \$\(SYSLIBS\)) python_exe\.o$/,
+        [/^(\t\$\(LINKCC\) #{exe_ldflags} \$\(LINKFORSHARED\)) -municode( -o \$@ )Programs\/python\.o( \$\(LINK_PYTHON_OBJS\) \$\(LIBS\) \$\(MODLIBS\) \$\(SYSLIBS\)) python_exe\.o$/,
          "\\1\\2Programs/tebako_python.o\\3 python_exe.o $(TEBAKO_LIBS)"]
       else
-        [/^(\t\$\(LINKCC\) \$\(PY_CORE_LDFLAGS\) \$\(LINKFORSHARED\) -o \$@ )Programs\/python\.o( \$\(LINK_PYTHON_OBJS\) \$\(LIBS\) \$\(MODLIBS\) \$\(SYSLIBS\))$/,
+        [/^(\t\$\(LINKCC\) #{exe_ldflags} \$\(LINKFORSHARED\) -o \$@ )Programs\/python\.o( \$\(LINK_PYTHON_OBJS\) \$\(LIBS\) \$\(MODLIBS\) \$\(SYSLIBS\))$/,
          "\\1Programs/tebako_python.o\\2 $(TEBAKO_LIBS)"]
       end
     end
