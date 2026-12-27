@@ -340,9 +340,9 @@ issue-139 layout from day one — **no legacy monolith-only mode**):
 - `<asset>.sha256` — the checksum sidecar next to every payload asset,
   in the tebako store's trust-anchor shape (`"<sha256>  <filename>\n"`).
 - Derived conveniences: the monolithic `manifest.json` and `SHA256SUMS`
-  are **regenerated from the shards + the asset listing** by one finalize
-  pass after every platform lands — never read-modify-written per
-  platform.
+  are **never release assets** (spec 13 §2a): the per-package shards +
+  the asset listing are the index, and consumers derive the monolith
+  shape client-side (`tebako-pkg release-index`).
 
 ## The flow
 
