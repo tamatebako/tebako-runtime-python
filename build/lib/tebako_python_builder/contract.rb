@@ -47,9 +47,9 @@ module TebakoPythonBuilder
       pin("contract_version")
     end
 
-    # The tamatebako/python source release pin (tfs-python-<v>-src.tar.gz
-    # + SHA256SUMS). Empty = the source factory has published nothing this
-    # factory may consume — fail closed.
+    # The tamatebako/python source release pin (tfs-python-<v>-src.tar.gz,
+    # each beside its own `.sha256` sidecar). Empty = the source factory
+    # has published nothing this factory may consume — fail closed.
     def source_release
       nonempty_pin("source_release")
     end

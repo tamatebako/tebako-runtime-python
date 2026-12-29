@@ -28,14 +28,15 @@
 
 # Build a tebako python runtime package from the pristine CPython source
 # published by tamatebako/python (tfs-python-<version>-src.tar.gz,
-# sha256-verified against the release SHA256SUMS), with the spec-17
+# sha256-verified against the asset's own `.sha256` sidecar; legacy
+# SHA256SUMS for a pre-sidecar release), with the spec-17
 # driver LINKED into the python3 exe (the README's LINKED-driver
 # decision). The python analog of tebako-runtime-ruby's
 # tools/build_runtime; the orchestration model is its build/lib port.
 #
 # The phases (the ruby leg's stage order):
 #   1. fetch + verify    the tfs-python tarball (SourceFetcher — the
-#                        release SHA256SUMS is the trust anchor)
+#                        asset's own `.sha256` sidecar is the trust anchor)
 #   2. link unit + tfs   download + verify link-unit-<ver>-<pid>.tar.gz
 #                        (release-API digest anchor; LinkUnit) and the
 #                        tfs CLI (published .sha256 sidecar; TfsTool),

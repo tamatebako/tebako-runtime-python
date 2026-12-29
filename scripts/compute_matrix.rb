@@ -199,10 +199,12 @@ env = JSON.parse(File.read(MATRIX_JSON)).fetch("env")
 # A windows leg builds only from the line's msys2/ucrt64 scenario tree —
 # upstream CPython has zero mingw support, so the leg's
 # source is tfs-python-<base>-src-windows-msys.tar.gz in the pinned
-# source release's SHA256SUMS. Lines whose series has not shipped yet
-# skip windows LOUDLY (their POSIX legs are unaffected). The SHA256SUMS
-# read is lazy and scoped to a windows env row surviving the filters —
-# POSIX-only triggers never fetch.
+# source release's published asset index (the release listing's
+# per-asset digests / the per-asset `.sha256` sidecars; legacy
+# SHA256SUMS for a pre-sidecar release). Lines whose series has not
+# shipped yet skip windows LOUDLY (their POSIX legs are unaffected). The
+# index read is lazy and scoped to a windows env row surviving the
+# filters — POSIX-only triggers never fetch.
 windows_sums = nil
 windows_buildable = lambda do |base_version|
   windows_sums ||= begin
@@ -214,7 +216,7 @@ windows_buildable = lambda do |base_version|
     # An unreadable pinned release (a 404 while the pin names a release
     # that does not exist yet) is a config-class failure — the same
     # exit-64 discipline as an unknown filter, never a stack trace.
-    usage_error "cannot read the pinned source release's SHA256SUMS: #{e.message}"
+    usage_error "cannot read the pinned source release's published index: #{e.message}"
   end
   windows_sums.key?(TebakoPythonBuilder::SourceFetcher.scenario_asset_name(base_version, MINGW_PLATFORM))
 end

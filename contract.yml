@@ -172,8 +172,9 @@ macos_deployment_target: "14.0"
 link_unit_release: "v2.8.111"
 
 # The tamatebako/python SOURCE release this factory consumes
-# (tfs-python-<version>-src[-<scenario>].tar.gz + SHA256SUMS,
-# sha256-verified). v0.3.0 adds the platform-scenario axis: 3.14.7 ships
+# (tfs-python-<version>-src[-<scenario>].tar.gz, each with its own
+# write-once `<asset>.sha256` sidecar, sha256-verified). v0.3.0 adds the
+# platform-scenario axis: 3.14.7 ships
 # tfs-python-3.14.7-src-windows-msys.tar.gz (the msys2/ucrt64 patch
 # series) alongside the unsuffixed linux-gnu
 # back-compat asset every version carries. v0.3.1 carries the

@@ -28,9 +28,9 @@
 # FAIL CLOSED ON DIGESTS: the helper returns only a 2xx-complete body;
 # it never refetches a completed download into different bytes. Digest
 # verification is the caller's NEXT step (the recipe pins, the release's
-# own SHA256SUMS, the per-asset .sha256 sidecars) and a mismatch there
-# is terminal — a drifted byte is a pin mismatch, named, never retried
-# into success.
+# per-asset .sha256 sidecars, a legacy SHA256SUMS for pre-sidecar
+# releases) and a mismatch there is terminal — a drifted byte is a pin
+# mismatch, named, never retried into success.
 #
 # Exit codes: 0 on a 2xx-complete body; 44 on a terminal HTTP 404 (the
 # budget exhausted — a caller with a fallback keys on it); 1 on anything

@@ -142,7 +142,13 @@ module TebakoPythonBuilder
       # treats as transient, on top of the default propagation class
       # (READ_URL_RETRYABLE_STATUSES). A code outside both lists fails
       # closed on the first attempt.
-      def read_url(url, code:, redirects_left: MAX_REDIRECTS, headers: {}, retry_extra_statuses: []) # rubocop:disable Metrics/MethodLength
+      #
+      # `optional: true` marks an OPTIONAL asset (the per-asset `.sha256`
+      # sidecar a pre-sidecar release never published): its 404 answers
+      # IMMEDIATELY as NotFoundError instead of riding the propagation
+      # budget, so the legacy SHA256SUMS fallback is never delayed by a
+      # ten-minute wait for a file that does not exist.
+      def read_url(url, code:, redirects_left: MAX_REDIRECTS, headers: {}, retry_extra_statuses: [], optional: false) # rubocop:disable Metrics/MethodLength
         uri = URI.parse(url)
         return read_file_url(uri, code) if uri.scheme == "file"
         if redirects_left.zero?
@@ -162,9 +168,12 @@ module TebakoPythonBuilder
           when Net::HTTPRedirection
             return read_url(URI.join(url, response["location"]).to_s, code: code,
                             redirects_left: redirects_left - 1, headers: headers,
-                            retry_extra_statuses: retry_extra_statuses)
+                            retry_extra_statuses: retry_extra_statuses, optional: optional)
           else
             status = response.code.to_i
+            if status == 404 && optional
+              raise TebakoPythonBuilder::NotFoundError.new("#{response.code} #{response.message} fetching #{url}", code)
+            end
             if retryable_status?(status, retry_extra_statuses) && retry_attempt(url, attempt + 1, "#{response.code} #{response.message}")
               next
             end
@@ -198,7 +207,7 @@ module TebakoPythonBuilder
         path = uri.path.sub(%r{\A/([A-Za-z]:/)}, '\1')
         File.binread(path)
       rescue Errno::ENOENT
-        raise TebakoPythonBuilder::Error.new("not found: #{path}", code)
+        raise TebakoPythonBuilder::NotFoundError.new("not found: #{path}", code)
       end
 
       def http_get(uri, headers = {})
@@ -211,36 +220,43 @@ module TebakoPythonBuilder
         end
       end
 
-      # The GitHub release API's per-asset digest map for a tag:
-      # { asset_name => "<sha256 hex>" }. The release API's digest field is
-      # the link-unit's trust anchor (tebako-runtime-ruby
-      # ci/link-unit-download.sh): the release SHA256SUMS does not cover
-      # the link-unit assets. GITHUB_TOKEN/GH_TOKEN, when present, rides
-      # the request (CI rate limits); the release is public, so an
-      # unauthenticated read works at interactive rates.
-      def release_asset_digests(repo, tag, code:) # rubocop:disable Metrics/MethodLength
+      # The GitHub release API's asset listing for a tag: the raw asset
+      # objects (name, digest, ...). The release lookup rides the default
+      # propagation budget: this endpoint answers 404 transiently (API
+      # propagation and shared-IP rate limits), and one such answer used
+      # to kill every matrix leg.
+      #
+      # 403 is in the default retryable class too, for a sharper reason
+      # than propagation: GitHub answers a spent quota with 403
+      # (`x-ratelimit-remaining: 0`), not 429 — and the token budget is
+      # per-token across every leg, so treating it as a dead upstream
+      # stopped a whole matrix on one exhausted minute
+      # (tebako-runtime-python#67).
+      def release_assets(repo, tag, code:) # rubocop:disable Metrics/MethodLength
         url = "https://api.github.com/repos/#{repo}/releases/tags/#{tag}"
         headers = { "Accept" => "application/vnd.github+json" }
         token = ENV.fetch("GITHUB_TOKEN", nil) || ENV.fetch("GH_TOKEN", nil)
         headers["Authorization"] = "Bearer #{token}" if token && !token.empty?
 
-        # The release lookup rides the default propagation budget: this
-        # endpoint answers 404 transiently (API propagation and shared-IP
-        # rate limits), and one such answer used to kill every matrix leg.
-        #
-        # 403 is in the default retryable class too, for a sharper reason
-        # than propagation: GitHub answers a spent quota with 403
-        # (`x-ratelimit-remaining: 0`), not 429 — and the token budget is
-        # per-token across every leg, so treating it as a dead upstream
-        # stopped a whole matrix on one exhausted minute
-        # (tebako-runtime-python#67).
         data = JSON.parse(read_url(url, code: code, headers: headers))
-        (data["assets"] || []).each_with_object({}) do |asset, acc|
+        data["assets"] || []
+      rescue JSON::ParserError => e
+        raise TebakoPythonBuilder::Error.new("unparseable release API response for #{repo}@#{tag}: #{e.message}", code)
+      end
+
+      # The GitHub release API's per-asset digest map for a tag:
+      # { asset_name => "<sha256 hex>" } (digest-bearing assets only).
+      # The release API's digest field is the link-unit's trust anchor
+      # (tebako-runtime-ruby ci/link-unit-download.sh): the product
+      # releases ship no SHA256SUMS covering the link-unit assets.
+      # GITHUB_TOKEN/GH_TOKEN, when present, rides the request (CI rate
+      # limits); the release is public, so an unauthenticated read works
+      # at interactive rates.
+      def release_asset_digests(repo, tag, code:)
+        release_assets(repo, tag, code: code).each_with_object({}) do |asset, acc|
           digest = asset["digest"].to_s
           acc[asset["name"]] = digest.delete_prefix("sha256:") if digest.start_with?("sha256:")
         end
-      rescue JSON::ParserError => e
-        raise TebakoPythonBuilder::Error.new("unparseable release API response for #{repo}@#{tag}: #{e.message}", code)
       end
     end
   end

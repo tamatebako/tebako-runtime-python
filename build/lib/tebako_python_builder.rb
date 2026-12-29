@@ -29,8 +29,9 @@
 #
 # Build tooling that produces tebako CPython runtime packages from the
 # PRISTINE CPython source published by tamatebako/python
-# (tfs-python-<version>-src.tar.gz release assets, verified against the
-# release SHA256SUMS), with the spec-17 driver LINKED into the python3
+# (tfs-python-<version>-src.tar.gz release assets, each verified against
+# its own `.sha256` sidecar; legacy SHA256SUMS for a pre-sidecar release),
+# with the spec-17 driver LINKED into the python3
 # executable (the README's LINKED-driver decision — the ruby pattern, not
 # the spec-29 wrapper). The POSIX legs build the pristine tree; the
 # windows-msys leg builds the source factory's patched windows-msys tree
@@ -48,6 +49,7 @@ module TebakoPythonBuilder
   autoload :ConsoleScripts,  File.expand_path("tebako_python_builder/console_scripts", __dir__)
   autoload :Contract,        File.expand_path("tebako_python_builder/contract", __dir__)
   autoload :Error,           File.expand_path("tebako_python_builder/error", __dir__)
+  autoload :NotFoundError,   File.expand_path("tebako_python_builder/error", __dir__)
   autoload :FactoryPatches,  File.expand_path("tebako_python_builder/factory_patches", __dir__)
   autoload :ImageBuilder,    File.expand_path("tebako_python_builder/image_builder", __dir__)
   autoload :ImageManifest,   File.expand_path("tebako_python_builder/image_manifest", __dir__)

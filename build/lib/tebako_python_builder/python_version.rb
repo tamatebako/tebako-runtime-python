@@ -28,7 +28,7 @@
 module TebakoPythonBuilder
   # CPython version model (the tebako-runtime-ruby RubyVersion analog —
   # version predicates and the derived name grammar; the source tarball
-  # carries its own integrity metadata via the release SHA256SUMS, so no
+  # carries its own integrity metadata via its `.sha256` sidecar, so no
   # sha table lives here).
   #
   # The line grammar is x.y.z with an optional FLAVOR suffix

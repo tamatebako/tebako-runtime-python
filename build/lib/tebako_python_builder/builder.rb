@@ -30,8 +30,8 @@ require "yaml"
 
 module TebakoPythonBuilder
   # End-to-end runtime package build (tools/build_runtime): fetch + verify
-  # the pristine CPython source (SHA256 against the tamatebako/python
-  # release SHA256SUMS), stage the pin-verified link unit and tfs CLI
+  # the pristine CPython source (SHA256 against the asset's own `.sha256`
+  # sidecar), stage the pin-verified link unit and tfs CLI
   # (the tamatebako/tebako release), build the interpreter with the
   # spec-17 driver linked in (PythonBuild), assemble + pack the env image
   # (ImageBuilder/ImagePackager), and emit the package sidecars
@@ -73,8 +73,8 @@ module TebakoPythonBuilder
     def run # rubocop:disable Metrics/MethodLength
       # A flavored line (x.y.z-jit) consumes the SAME source tarball as its
       # base — the flavor is a configure-time ability of the line, never a
-      # second source artifact (the source factory's SHA256SUMS names base
-      # versions only). The platform selects the scenario: a mingw/ucrt
+      # second source artifact (the source factory's published index names
+      # base versions only). The platform selects the scenario: a mingw/ucrt
       # host builds from the line's patched windows-msys tree, every POSIX
       # host from the unsuffixed pristine one.
       (tarball, sha256) = fetcher.fetch(@python.base_version, platform: @platform)
