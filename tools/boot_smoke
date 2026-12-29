@@ -1195,7 +1195,13 @@ def run_scenarios(executable, platform, selected, tfs:, line:) # rubocop:disable
           check("free-threaded", false, "no sibling env image #{image}")
           next
         end
-        { "0" => false, "1" => true }.each do |gil_setting, gil_enabled|
+        # A GIL-enabled build ABORTS on PYTHON_GIL=0
+        # (config_read_gil: Disabling the GIL is not supported by this
+        # build), so the "0" direction is only a -ft-line assertion; the
+        # plain line is probed with the default and PYTHON_GIL=1 and must
+        # stay GIL-enabled without the free-threaded build capability.
+        gil_settings = line.free_threaded? ? { "0" => false, "1" => true } : { "1" => true }
+        gil_settings.each do |gil_setting, gil_enabled|
           out, err, st = boot(executable, ["-c", free_threaded_probe],
                               { "TEBAKO_RUNTIME_IMAGE" => image, "PYTHON_GIL" => gil_setting })
           expect_ok("free-threaded", out, err, st, "FT-PROBE")
