@@ -67,7 +67,11 @@ line's msys2/ucrt64 scenario tree
 patches/<line>/ series) — `scripts/compute_matrix.rb` skips a windows
 leg loudly when the pinned `source_release` ships no such asset for
 the line (and skips jit lines on windows outright: upstream's JIT
-whitelist admits MSVC targets only), and `tools/boot_smoke` hard-kills a wedged child against a
+whitelist admits MSVC targets only; free-threaded lines skip windows too
+— CPython's free-threaded Windows build is MSVC-only and the mingw
+scenario series has no free-threaded arm; 3.15 jit lines skip
+macos/x86_64 — LLVM 21 has no official macOS-X64 prebuilt), and
+`tools/boot_smoke` hard-kills a wedged child against a
 CLOCK_MONOTONIC deadline instead of wedging with it. The
 linked-driver decision and the preload-shim re-exec rationale are
 recorded in README.md — do not reopen them here; the wrapper pattern

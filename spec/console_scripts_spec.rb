@@ -33,8 +33,9 @@ RSpec.describe TebakoPythonBuilder::ConsoleScripts do
   # The staged install's site-packages as the real CPython install leaves
   # it: pip's package tree + its dist-info, whose entry_points.txt is the
   # console scripts' metadata owner (pip's own wheel declares both names).
-  def stage_tree(dir, entry_points: "[console_scripts]\npip=pip._internal.cli.main:main\npip3=pip._internal.cli.main:main\n")
-    libdir = File.join(dir, "lib", "python3.14", "site-packages")
+  def stage_tree(dir, entry_points: "[console_scripts]\npip=pip._internal.cli.main:main\npip3=pip._internal.cli.main:main\n",
+                 libdir_name: "python3.14")
+    libdir = File.join(dir, "lib", libdir_name, "site-packages")
     FileUtils.mkdir_p(File.join(libdir, "pip"))
     FileUtils.mkdir_p(File.join(libdir, "pip-99.0.dist-info"))
     File.write(File.join(libdir, "pip-99.0.dist-info", "entry_points.txt"), entry_points) if entry_points
@@ -61,6 +62,15 @@ RSpec.describe TebakoPythonBuilder::ConsoleScripts do
         expect(text).to include("from pip._internal.cli.main import main")
         expect(text).to include("sys.exit(main())")
       end
+    end
+  end
+
+  it "finds the free-threaded build's site-packages under lib/pythonX.Yt" do
+    Dir.mktmpdir("tebako-python-console-scripts") do |dir|
+      tree = stage_tree(dir, libdir_name: "python3.14t")
+      scripts = described_class.new(tree: tree, python_version: "3.14.7-ft", mount_root: "/__tfs__")
+      expect(scripts.deploy).to eq(%w[pip pip3])
+      expect(File.file?(File.join(tree, "bin", "pip"))).to be true
     end
   end
 

@@ -109,4 +109,80 @@ RSpec.describe TebakoPythonBuilder::PythonBuild do
       expect(build.dispatch_tail_dup_probed?).to be(false)
     end
   end
+
+  describe "the flavor configure flags" do
+    let(:linux) { TebakoPythonBuilder::Platform.new("x86_64-pc-linux-gnu", "x86_64") }
+
+    def args_for(version)
+      build_for(linux, "/tmp/tebako-spec-prefix", python_version: version).configure_args
+    end
+
+    it "leaves a plain line's configure free of flavor flags" do
+      args = args_for("3.14.7")
+      expect(args).not_to include("--enable-experimental-jit")
+      expect(args).not_to include("--disable-gil")
+      expect(args).not_to include("--with-mimalloc")
+    end
+
+    it "adds --enable-experimental-jit for a jit line (and never --disable-gil)" do
+      args = args_for("3.15.3-jit")
+      expect(args).to include("--enable-experimental-jit")
+      expect(args).not_to include("--disable-gil")
+      expect(args).not_to include("--with-mimalloc")
+    end
+
+    it "adds --disable-gil and explicit --with-mimalloc for a free-threaded line" do
+      args = args_for("3.14.7-ft")
+      expect(args).to include("--disable-gil")
+      expect(args).to include("--with-mimalloc")
+      expect(args).not_to include("--enable-experimental-jit")
+    end
+
+    it "names the flavor in the configure banner" do
+      expect(build_for(linux, "/tmp/p", python_version: "3.14.7-ft").configure_mode_label)
+        .to eq(", free-threaded")
+      expect(build_for(linux, "/tmp/p", python_version: "3.15.3-jit").configure_mode_label)
+        .to eq(", JIT on")
+      expect(build_for(linux, "/tmp/p", python_version: "3.14.7").configure_mode_label).to eq("")
+    end
+  end
+
+  describe "the JIT source gates" do
+    def write_jit_source(dir, llvm_value, dwarf: false)
+      jit = File.join(dir, "Tools", "jit")
+      FileUtils.mkdir_p(jit)
+      File.write(File.join(jit, "_llvm.py"), "_LLVM_VERSION = #{llvm_value}\n")
+      File.write(File.join(jit, "_dwarf.py"), "# dwarf\n") if dwarf
+      dir
+    end
+
+    it "parses 3.13/3.14's integer _LLVM_VERSION and 3.15's quoted-string spelling" do
+      Dir.mktmpdir("jit-source-gates") do |dir|
+        expect(described_class.source_jit_llvm_major(write_jit_source(File.join(dir, "plain"), "19"))).to eq(19)
+        expect(described_class.source_jit_llvm_major(write_jit_source(File.join(dir, "quoted"), '"21"')))
+          .to eq(21)
+      end
+    end
+
+    it "fails named (113) when the source carries no _LLVM_VERSION pin" do
+      Dir.mktmpdir("jit-source-gates") do |dir|
+        FileUtils.mkdir_p(File.join(dir, "Tools", "jit"))
+        File.write(File.join(dir, "Tools", "jit", "_llvm.py"), "# no pin\n")
+        expect { described_class.source_jit_llvm_major(dir) }
+          .to raise_error(TebakoPythonBuilder::Error) { |e|
+            expect(e.error_code).to eq(113)
+            expect(e.message).to include("_LLVM_VERSION")
+          }
+      end
+    end
+
+    it "requires four LLVM tools when the source carries Tools/jit/_dwarf.py (3.15+)" do
+      Dir.mktmpdir("jit-source-gates") do |dir|
+        expect(described_class.required_jit_tools(write_jit_source(File.join(dir, "old"), "19")))
+          .to eq(%w[clang llvm-readobj])
+        expect(described_class.required_jit_tools(write_jit_source(File.join(dir, "new"), '"21"', dwarf: true)))
+          .to eq(%w[clang llvm-readobj llvm-objdump llvm-dwarfdump])
+      end
+    end
+  end
 end

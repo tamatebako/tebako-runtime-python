@@ -42,8 +42,8 @@ RSpec.describe TebakoPythonBuilder::ImageBuilder do
   # prunable top-level surface, and a prunable test-extension glob member.
   # The .pyd files are synthetic PE images — the msys image builder walks
   # every PE file the image holds for its import closure.
-  def stage_prefix(dir)
-    libdir = File.join(dir, "lib", "python3.14")
+  def stage_prefix(dir, libdir_name: "python3.14")
+    libdir = File.join(dir, "lib", libdir_name)
     FileUtils.mkdir_p(File.join(libdir, "encodings"))
     FileUtils.mkdir_p(File.join(libdir, "lib-dynload"))
     FileUtils.mkdir_p(File.join(libdir, "site-packages", "pip"))
@@ -144,6 +144,35 @@ RSpec.describe TebakoPythonBuilder::ImageBuilder do
         expect(error.error_code).to eq(131)
         expect(error.message).to include("libintl-8.dll")
       end
+    end
+  end
+
+  it "keeps the free-threaded lib/pythonX.Yt tree and declares the t ABI line" do
+    Dir.mktmpdir("tebako-python-image-builder") do |dir|
+      link_unit_dir = File.join(dir, "link-unit")
+      FileUtils.mkdir_p(link_unit_dir)
+      File.write(File.join(link_unit_dir, "libtfs_preload.so"), "shim\n")
+      link_unit = TebakoPythonBuilder::LinkUnit.new(cache_dir: dir, release: "v9.9.9",
+                                                    platform: posix_platform)
+      dest = File.join(dir, "image")
+      described_class.new(platform: posix_platform, python_version: "3.14.7-ft", tebako_version: "9.9.9",
+                          src_sha256: "ab" * 32, patch_set: "v0.0.0",
+                          link_unit: link_unit, link_unit_dir: link_unit_dir, repo_root: REPO_ROOT)
+                     .assemble(stage_prefix(File.join(dir, "staged"), libdir_name: "python3.14t"), dest)
+
+      expect(File.file?(File.join(dest, "lib", "python3.14t", "os.py"))).to be true
+      expect(File.file?(File.join(dest, "lib", "python3.14t", "lib-dynload", "_socket.pyd"))).to be true
+      expect(File.exist?(File.join(dest, "lib", "python3.14"))).to be false
+      layout = YAML.load_file(File.join(dest, "lib", "tebako", "layout.yaml"))
+      expect(layout["interpreter_api_version"]).to eq("3.14t")
+      manifest = YAML.load_file(File.join(dest, "__tpkg__", "manifest.yaml"))
+      provides = manifest.dig("provides", "provides")
+      expect(provides["version"]).to eq("3.14.7-ft")
+      expect(provides["language_version"]).to eq("3.14.7")
+      expect(provides["abi_line"]).to eq("3.14t")
+      expect(manifest.dig("provides", "entrypoints")).to eq(
+        [{ "name" => "pip", "path" => "/bin/pip" }, { "name" => "pip3", "path" => "/bin/pip3" }]
+      )
     end
   end
 

@@ -446,20 +446,75 @@ platform ships).
 - `python:` — the version catalog (`catalog` / `full` / `tidy` sets),
   mirroring tamatebako/python's `versions.yml`. **Flavor lines** ride the
   version string, never a new selector axis (spec 28 §8's truffleruby
-  native/jvm precedent): `3.13.15-jit` / `3.14.7-jit` build the same
-  pristine source with `--enable-experimental-jit` (PEP 744). The
-  exact-major LLVM toolchain + host python ≥ 3.11 the JIT's stencil regen
-  needs are **build-time-only** — the shipped runtime gains no system
-  dependency. CI provisions them per leg (`ci/provision_jit_toolchain.sh`
-  in the containers, `brew install llvm@N` on macos) from the matrix's
-  `jit_llvm` plan value, and the build gate re-verifies the major against
-  the extracted source's `Tools/jit/_llvm.py` (a drifted plan table is a
-  named build error, exit 113). Flavor lines sit in `catalog`/`full`,
-  never `tidy` (the smoke set stays minimal). The jit legs are linux-gnu
-  + macos only: CPython's JIT target whitelist (`Tools/jit/_targets.py`)
-  rejects `*-linux-musl` upstream, so the matrix engine skips musl jit
-  legs with a loud note (a musl enablement patch would belong to
-  tamatebako/python, not this factory).
+  native/jvm precedent): the grammar is `x.y.z` with an optional SINGLE
+  flavor suffix — `-jit` (CPython's experimental copy-and-patch JIT,
+  `--enable-experimental-jit`, PEP 744, 3.13+) or `-ft` (the free-threaded
+  build, `--disable-gil`, PEP 703, officially supported from 3.14, PEP
+  779). Both flavors build the same pristine source with a different
+  configure-time ability and publish as sibling lines
+  (`tebako-runtime-<tebako>-[<lang>-]3.14.7-ft-<triplet>`). Flavor lines
+  sit in `catalog`/`full`, never `tidy` (the smoke set stays minimal).
+  The two flavors never combine: upstream rejects
+  `--enable-experimental-jit` with `--disable-gil` (3.14 configure
+  `AC_MSG_ERROR`; 3.15 `AC_MSG_WARN` "does not work correctly",
+  GH-133171), so the grammar rejects `-jit-ft` / `-ft-jit` by name at
+  parse (exit 109).
+  - **JIT lines** (`3.13.15-jit`, `3.14.7-jit`, `3.15.2-jit`,
+    `3.15.3-jit`) publish capability token `jit`. The exact-major LLVM
+    toolchain + host python ≥ 3.11 the stencil regen needs are
+    **build-time-only** — the shipped runtime gains no system dependency.
+    CI provisions them per leg (`ci/provision_jit_toolchain.sh` in the
+    containers, `brew install llvm@N` on macos) from the matrix's
+    `jit_llvm` plan value (3.13 → 18, 3.14 → 19, 3.15 → 21), and the
+    build gate re-verifies the major against the extracted source's
+    `Tools/jit/_llvm.py` (3.15 spells it as the quoted string
+    `_LLVM_VERSION = "21"`; the gate accepts both spellings). CPython
+    3.15's `Tools/jit/_dwarf.py` also requires `llvm-objdump` and
+    `llvm-dwarfdump`, which the gate resolves alongside clang and
+    llvm-readobj. A drifted plan table is a named build error, exit 113.
+    Jit legs are linux-gnu + macos only: CPython's JIT target whitelist
+    (`Tools/jit/_targets.py`) rejects `*-linux-musl` and admits MSVC
+    windows only, so the matrix engine skips those combinations with a
+    loud note (a musl/mingw enablement patch would belong to
+    tamatebako/python, not this factory). The 3.15 jit line is also
+    skipped loudly on `macos/x86_64`: LLVM 21 ships no official
+    macOS-X64 prebuilt (`llvm/llvm-project` publishes Linux and
+    macOS-ARM64 LLVM 21.x binaries only) and Homebrew has no x86_64
+    macOS `llvm@21` bottle, while a source build exceeds the job timeout
+    — a factory provisioning gap (`PythonVersion::JIT_TOOLCHAIN_GAPS`),
+    named in the matrix note and here rather than silent.
+  - **Free-threaded lines** (`3.14.7-ft`, `3.15.3-ft`) publish capability
+    token `free_threaded`. The suffix is `-ft`, not CPython's ABI tag `t`
+    (`3.14.7t`): the release line follows spec 05 §5's `-label`
+    component grammar, while the `t` stays in the ABI facet — the stdlib
+    directory is `lib/python<X.Y>t` (`3.14t`), `sysconfig.get_config_var`
+    tells the EXT_SUFFIX stem (`cpython-314t-…`), and the manifest's
+    `abi_line` is `3.14t` (a native-extension payload pins the matching
+    `abi`, not the GIL build's). They build with `--disable-gil` and
+    explicit `--with-mimalloc` (configure requires mimalloc for
+    `--disable-gil`); `sys._is_gil_enabled()` follows `PYTHON_GIL=0/1`
+    at run time. The catalog opens the officially supported lines (3.14
+    and the 3.15 tip); 3.13's experimental free-threaded preview is
+    accepted by the grammar floor but not opened as a line. Ft legs are
+    POSIX (linux-gnu, linux-musl, macos); windows is skipped loudly —
+    CPython's free-threaded Windows build is MSVC-only upstream and the
+    windows-msys (mingw) source series carries no free-threaded arm.
+
+**Selecting and comparing a flavor line.** Version ordering is
+`tpkg::versions::compare`'s (spec 05 §5, the single owner): a plain
+component ranks above a suffixed one and two suffixes order
+lexicographically, so `3.14.7 > 3.14.7-jit > 3.14.7-ft` — a flavored
+line never silently outranks its plain twin in a newest-satisfying pick.
+A flavor line is selected by an **exact pin**, which names the line and
+never compares: `TEBAKO_PYTHON_VERSION=3.14.7-ft` (the
+`TEBAKO_<TOOL>_VERSION` env tier of the version chain), the nearest
+`.tebako-tools.yaml` / `~/.tebako/config.yaml` `version:` pin, or a
+payload's exact manifest constraint (`constraint: "= 3.14.7-ft"`). A
+pure-language `runtime_requirement` range matches the line's
+`language_version` (the base version), so it resolves to the plain twin;
+a native-extension payload declares `implementation: cpython`, the ABI
+line (`~> 3.14.0`) and the runtime's `abi` string
+(`cpython-314t-…` for the free-threaded build).
 
 ## Layout
 
@@ -474,13 +529,15 @@ platform ships).
   grammar / reads the pins (contract.yml is the SSOT).
 - `scripts/compute_matrix.rb` — the matrix engine
   (`--format matrix|env|pythons`): catalog × env vocabulary under the
-  dispatch filters → the leg matrix (with `host_id`, and `jit_llvm` for
-  the flavor lines), the env/python expectation rows `publish.yml` later
-  asserts.
+  dispatch filters → the leg matrix (with `host_id`, `flavor`, and
+  `jit_llvm` for the jit lines), the env/python expectation rows
+  `publish.yml` later asserts. Flavor/platform gaps (jit on musl/windows,
+  3.15-jit on macos/x86_64, free-threaded on windows) are loud skips
+  whose reasons flow from `PythonVersion`.
 - `scripts/release_adapter.rb` — this factory's tebako-release
   declaration: repo identity, the python_version manifest key, and the
-  policy seam (jit capabilities, the windows libpython DLL facet, the
-  line grammar) delegated to `PythonVersion`. The machinery itself — the
+  policy seam (capabilities — `jit` / `free_threaded` — the windows
+  libpython DLL facet, the line grammar) delegated to `PythonVersion`. The machinery itself — the
   byte-immutable uploader, the no-fold signer, the audit — lives in the
   tebako-release gem (tamatebako/tebako-release-tooling, pinned at
   contract.yml's `release_tooling`); each leg's publish job runs its
@@ -489,12 +546,16 @@ platform ships).
   `EXPECTED_ENV_MATRIX`/`EXPECTED_PYTHON_MATRIX` rows.
 - `tools/build_runtime` — the build entry point (fetch → verify → build
   → link → pack → package → sidecars).
-- `tools/boot_smoke` — the post-build acceptance gate (15 scenarios):
+- `tools/boot_smoke` — the post-build acceptance gate (16 scenarios):
   stdlib + ssl + zlib imports off the mounted image, the dlopen
   extension path, the `TEBAKO_MOUNT_ROOT` 65/78 parity cases, the
   bare-exe dev-mode contract, the `jit` flavor probe (a jit line
   reports the JIT capability under `PYTHON_JIT=1`, a plain line reports
-  its absence), the `compute-floor` tripwire (a slow BUILD ships green
+  its absence), the `free-threaded` flavor probe (a `-ft` line reports
+  `Py_GIL_DISABLED` and `sys._is_gil_enabled()` follows `PYTHON_GIL=0`
+  and `=1` — both directions, after importing the shipped
+  ssl/sqlite3/zlib/hashlib set; a plain line reports its absence), the
+  `compute-floor` tripwire (a slow BUILD ships green
   under a boot-only gate — tebako-runtime-python#79; the leg times a
   fixed pure-compute loop inside the interpreter and gates it as a
   per-call-rate ratio (≤1.5x) against a same-leg on-system reference —

@@ -168,6 +168,18 @@ RSpec.describe RegistryUpdate do
     expect(payload["default"]).to eq("3.13.15-9.9.9")
   end
 
+  it "sorts a free-threaded python below its plain twin and orders suffixes lexicographically" do
+    shards = shards_of({ python: "3.14.7-ft", platform: "linux-gnu-x86_64" },
+                       { python: "3.14.7-jit", platform: "linux-gnu-x86_64" },
+                       { python: "3.14.7", platform: "linux-gnu-x86_64" })
+    doc = YAML.safe_load(render(shards))
+
+    payload = payload_named(doc, "python")
+    expect(payload["versions"].map { |v| v["version"] })
+      .to eq(["3.14.7-ft-9.9.9", "3.14.7-jit-9.9.9", "3.14.7-9.9.9"])
+    expect(payload["default"]).to eq("3.14.7-9.9.9")
+  end
+
   # tebako#716: a post-flip shard's filenames carry the language segment —
   # the renderer mirrors the shard's own strings verbatim, never recomposes
   # a name, so the new spelling flows through untouched.

@@ -57,7 +57,9 @@
 #   additionally provisions its build-time-only toolchain
 #   (ci/provision_jit_toolchain.sh in the container,
 #   ci/provision_jit_toolchain_macos.sh on macos) from the leg's
-#   jit_llvm plan value.
+#   jit_llvm plan value. A free-threaded (ft) leg needs no extra
+#   toolchain: it builds with --disable-gil/--with-mimalloc and its
+#   provenance/boot-smoke/free-threaded probes ride the same steps.
 # Stage 3 (publish + sign): the publish job — one leg per (python x arch),
 #   re-running THIS leg's artifact handoff. The leg that built a package
 #   publishes it (the tebako-release gem's uploader) and signs its served
@@ -245,7 +247,7 @@ jobs:
           # Mirror the plan to the LOG: values written only to
           # $GITHUB_OUTPUT leave no diagnosable record when the legs skip.
           echo "plan (${{ inputs.platform }}): $count legs (python=${PYTHON_FILTER} arch=${ARCH_FILTER})"
-          jq -r '.include[] | "  \(.python) \(.os)/\(.arch) on \(.host)" + (if .jit_llvm != "" then " [llvm \(.jit_llvm)]" else "" end)' <<< "$legs"
+          jq -r '.include[] | "  \(.python) \(.os)/\(.arch) on \(.host)" + (if .flavor != "" then " [\(.flavor)]" else "" end) + (if .jit_llvm != "" then " [llvm \(.jit_llvm)]" else "" end)' <<< "$legs"
 
   build:
     name: ${{ matrix.python }} / ${{ matrix.os }}-${{ matrix.arch }}
@@ -738,8 +740,8 @@ jobs:
       # best-of-3 as a per-call-rate ratio against an on-system reference
       # measured HERE, on the leg's own runner — setup-python at the
       # leg's base version (the covenant's on-system provisioner; a jit
-      # leg's reference is the plain interpreter — the flavor is a build
-      # flag) timing tools/compute_reference_probe.py (fib(30), the
+      # or free-threaded leg's reference is the plain interpreter — the
+      # flavor is a build flag) timing tools/compute_reference_probe.py (fib(30), the
       # MEDIAN of 25 runs — at ~0.1 s a run, a best-of-3 min samples the
       # runner's instantaneous state instead of its sustained rate; the
       # first full-matrix run false-red two healthy macos-arm64 legs on

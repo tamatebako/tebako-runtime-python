@@ -53,9 +53,10 @@ RUNTIME_REPO = "tamatebako/tebako-runtime-python" unless defined?(RUNTIME_REPO)
 # spec 04 §2 MINOR 1 edge-discovery key, always rendered). One version
 # line per python the release built, keyed `<python>-<tebako>` composite
 # (the collision-free key: one python version ships on several tebako
-# lines and every line stays addressable; a variant-suffixed python like
-# 3.13.15-jit keeps its suffix inside the composite, and the resolver's
-# plain-wins rule — spec 05 §5 — still ranks the plain line above it).
+# lines and every line stays addressable; a flavor-suffixed python like
+# 3.13.15-jit or 3.14.7-ft keeps its suffix inside the composite, and the
+# resolver's plain-wins rule — spec 05 §5 — still ranks the plain line
+# above it).
 # Per-triplet platform rows mirror the shard's ENV IMAGE artifact +
 # sha256 (the registry names the image; the wrapper exe is pinned per
 # tebako product line); the version's release ref points at the release
@@ -98,7 +99,8 @@ class RegistryUpdate # rubocop:disable Metrics/ClassLength
     # Versions are the composite
     # `<python>-<tebako>` keys (one python ships on several tebako lines; a
     # build-variant python such as 3.13.15-jit keeps its suffix inside the
-    # composite — spec 05 §5's plain-wins rule ranks it below its plain twin).
+    # composite — spec 05 §5's plain-wins rule ranks it below its plain twin;
+# the same holds for the free-threaded 3.14.7-ft line).
     # =============================================================================
   HEADER
 
@@ -249,10 +251,11 @@ class RegistryUpdate # rubocop:disable Metrics/ClassLength
 
   # The composite `<python>-<tebako>` key sorts by its two numeric parts —
   # never lexically ("3.10.x" must not sort before "3.9.x"). The split is
-  # the LAST dash: tebako lines never carry one, so a build-variant python
-  # ("3.13.15-jit-0.2.0") sorts as its Gem::Version (the jit suffix is a
-  # prerelease segment — plain ranks above it, spec 05 §5's plain-wins
-  # rule). A hand-edited unparseable version is a named refusal.
+  # the LAST dash: tebako lines never carry one, so a flavor-suffixed
+  # python ("3.13.15-jit-0.2.0", "3.14.7-ft-0.2.0") sorts as its
+  # Gem::Version (the flavor suffix is a prerelease segment — plain ranks
+  # above it, spec 05 §5's plain-wins rule). A hand-edited unparseable
+  # version is a named refusal.
   def version_sort_key(key)
     python, dash, tebako = key.rpartition("-")
     if dash.empty?

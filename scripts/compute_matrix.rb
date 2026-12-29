@@ -58,20 +58,29 @@
 #                                 grammar tebako-runtime-<ver>-[<lang>-]-
 #                                 <python>-<host_id>, both eras — tebako#716)
 #   jit_llvm                    — the LLVM major a jit line's build
-#                                 provisions ("" for unflavored lines),
-#                                 from PythonVersion::JIT_LLVM_MAJORS;
-#                                 the build re-verifies it against the
+#                                 provisions ("" for unflavored and
+#                                 free-threaded lines), from
+#                                 PythonVersion::JIT_LLVM_MAJORS; the
+#                                 build re-verifies it against the
 #                                 extracted source's Tools/jit/_llvm.py
-#                                 (the parity arm — PythonBuild's gate)
+#                                 (the parity arm — PythonBuild's gate).
+#                                 3.15 plans LLVM 21 (the source's
+#                                 quoted-string `_LLVM_VERSION = "21"`).
+#   flavor                      — "" | "jit" | "ft": the release-line
+#                                 flavor axis the leg builds (one flavor
+#                                 per line; the combined spelling is
+#                                 rejected by PythonVersion's grammar)
 #   reference_python            — the on-system reference interpreter's
 #                                 version for the compute-floor ratio
 #                                 gate's sibling step (the line's
 #                                 base_version — a jit leg's reference is
 #                                 the PLAIN interpreter of the same
-#                                 version; the flavor is a build flag).
-#                                 PythonVersion owns the -jit grammar, so
-#                                 this flow replaces any workflow-side
-#                                 suffix strip (ecosystem SSOT invariant).
+#                                 version; a flavored line — jit or
+#                                 free-threaded — is a build flag).
+#                                 PythonVersion owns the flavor grammar
+#                                 (-jit/-ft), so this flow replaces any
+#                                 workflow-side suffix strip (ecosystem
+#                                 SSOT invariant).
 #   reference_line              — the reference's major.minor line
 #                                 ("3.14"): the provisioning fallback
 #                                 when setup-python's manifest carries no
@@ -261,21 +270,25 @@ env.each do |row|
       # unknown filter, never a stack trace.
       usage_error "catalog line #{python.inspect}: #{e.message}"
     end
-    # CPython's JIT target whitelist (Tools/jit/_targets.py's get_target)
-    # rejects *-linux-musl — upstream has no musl JIT support (both 3.13
-    # and 3.14 fail mid-make: "invalid get_target value:
-    # 'x86_64-pc-linux-musl'"). jit lines are linux-gnu + macos only; a
-    # musl whitelist patch would belong to the source factory
-    # (tamatebako/python), never a per-leg workaround here.
-    if line.jit? && os == "linux-musl"
-      warn "note: #{python} skipped on linux-musl/#{arch} — CPython's JIT target whitelist rejects *-linux-musl (upstream)"
+    # The flavor platform gates live in PythonVersion (single owner):
+    #   * CPython's JIT target whitelist (Tools/jit/_targets.py's
+    #     get_target) rejects *-linux-musl and admits MSVC windows only
+    #     (upstream) — jit lines build on linux-gnu + macos;
+    #   * the model's JIT_TOOLCHAIN_GAPS names factory provisioning gaps
+    #     (3.15's LLVM 21 has no official macOS-X64 prebuilt);
+    #   * a free-threaded line skips windows (CPython's free-threaded
+    #     Windows build is MSVC-only; the mingw/windows-msys series has no
+    #     free-threaded arm).
+    # A skipped combination is LOUD — the note names the reason — never a
+    # silently missing package (the legacy no-jit/no-windows-asset
+    # precedent). A musl/ mingw whitelist patch would belong to the source
+    # factory (tamatebako/python), never a per-leg workaround here.
+    if (reason = line.jit_unavailable_reason(os, arch))
+      warn "note: #{python} skipped on #{os}/#{arch} — #{reason}"
       next
     end
-    # The same whitelist admits only MSVC windows targets
-    # (x86_64-pc-windows-msvc): the ucrt64 leg's x86_64-w64-mingw32 triple
-    # is rejected upstream, so jit lines do not build on windows either.
-    if line.jit? && os == "windows"
-      warn "note: #{python} skipped on windows/#{arch} — CPython's JIT target whitelist admits MSVC windows only (upstream)"
+    if (reason = line.free_threaded_unavailable_reason(os, arch))
+      warn "note: #{python} skipped on #{os}/#{arch} — #{reason}"
       next
     end
     # A windows leg exists only when the pinned source release ships the
@@ -323,8 +336,9 @@ env.each do |row|
       # platform is the runner's, never the artifact's.
       sign_tool_host_id: (os == "linux-musl" ? "linux-gnu-#{arch}" : host_id),
       jit_llvm: line.jit? ? line.jit_llvm_major.to_s : "",
+      flavor: line.flavor.to_s,
       reference_python: line.base_version,
-      reference_line: line.major_minor.join("."),
+      reference_line: line.source_line,
       container: container,
       link_unit_pid: LINK_UNIT_PID.fetch([os, arch])
     }
@@ -346,8 +360,11 @@ when "matrix" then puts JSON.generate({ include: legs })
 when "env" then puts JSON.generate(selected_env)
 # The leg-derived python set, in catalog order: a line with no leg under
 # the active filters (a jit line on linux-musl — upstream's JIT target
-# whitelist rejects *-linux-musl, above) can never land on the release, so
-# the publish gate must not EXPECT it (the v0.1.3 musl incompleteness
-# failure). matrix/env/pythons all derive from the same filtered walk.
+# whitelist rejects *-linux-musl; a 3.15 jit line on macos/x86_64 — no
+# official LLVM 21 macOS-X64 prebuilt; any free-threaded line on windows
+# — the mingw scenario has no free-threaded arm) can never land on the
+# release, so the publish gate must not EXPECT it (the v0.1.3 musl
+# incompleteness failure). matrix/env/pythons all derive from the same
+# filtered walk.
 when "pythons" then puts JSON.generate(pythons.select { |python| legs.any? { |leg| leg[:python] == python } })
 end
