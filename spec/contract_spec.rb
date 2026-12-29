@@ -48,6 +48,15 @@ RSpec.describe TebakoPythonBuilder::Contract do
         .to raise_error(TebakoPythonBuilder::Error, /sqlite/)
     end
   end
+
+  # Every catalog line must parse under PythonVersion's grammar (the
+  # schema pattern and the model are one grammar — the lint gate proves
+  # the same strings; this locks the catalog/model pair in rspec too).
+  it "parses every catalog line under PythonVersion's grammar" do
+    described_class.new.catalog.each do |line|
+      expect { TebakoPythonBuilder::PythonVersion.new(line) }.not_to raise_error
+    end
+  end
 end
 
 RSpec.describe TebakoPythonBuilder::PythonBuild do

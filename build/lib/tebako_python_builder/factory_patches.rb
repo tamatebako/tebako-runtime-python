@@ -61,7 +61,7 @@ module TebakoPythonBuilder
     def paths
       return [] unless @platform.msys?
 
-      Dir.glob(File.join(@repo_root, "patches", @python.abi_line, "*_msys.patch")).sort
+      Dir.glob(File.join(@repo_root, "patches", @python.source_line, "*_msys.patch")).sort
     end
 
     # The set's content fingerprint. PythonBuild folds it into the extract
@@ -104,7 +104,7 @@ module TebakoPythonBuilder
           else
             raise TebakoPythonBuilder::Error.new(
               "factory patch #{name} neither applies to nor is present in #{src_dir} — the " \
-              "#{@python.abi_line} line's source drifted from the patch's context; re-author the " \
+              "#{@python.source_line} line's source drifted from the patch's context; re-author the " \
               "patch against the new tree or drop it (patches/README.md's removal rule)", APPLY_ERROR_CODE
             )
           end

@@ -27,8 +27,9 @@
 # ci/provision_jit_toolchain.sh — per-leg JIT toolchain provisioning for
 # the container build legs (the macos legs have
 # ci/provision_jit_toolchain_macos.sh). CPython's copy-and-patch JIT compiles its stencils at
-# BUILD time with an exact-major LLVM toolchain (clang + llvm-readobj) and
-# a host python >= 3.11 (Tools/jit/README.md); both are build-time ONLY —
+# BUILD time with an exact-major LLVM toolchain (clang + llvm-readobj; 3.15
+# also needs llvm-objdump + llvm-dwarfdump for Tools/jit/_dwarf.py) and a
+# host python >= 3.11 (Tools/jit/README.md); both are build-time ONLY —
 # the shipped runtime gains no system dependency. The required major comes
 # from the matrix's jit_llvm key (planned from
 # PythonVersion::JIT_LLVM_MAJORS); PythonBuild's gate re-reads the
@@ -37,11 +38,13 @@
 #
 # Platform dispatch rides the container's baked TPKB_FAMILY:
 #   linux-gnu   ubuntu focal: clang-N / llvm-N (the latter ships
-#               llvm-readobj-N) come from the sources already in the
-#               image — focal-updates' backports (18) and the baked
-#               apt.llvm.org focal-19 list (19); apt.llvm.org is added
-#               explicitly only as a fallback. The host python >= 3.11
-#               comes from a PINNED, sha256-verified
+#               llvm-readobj-N, plus 3.15's llvm-objdump / llvm-dwarfdump
+#               in the same llvm-N package) come from the sources already
+#               in the image — focal-updates' backports (18) and the
+#               baked apt.llvm.org focal-19 list (19); apt.llvm.org is
+#               added explicitly only as a fallback (focal-21's repo is
+#               published there for the 3.15 jit lines). The host
+#               python >= 3.11 comes from a PINNED, sha256-verified
 #               python-build-standalone tarball (astral-sh) — focal's own
 #               python3 is 3.8 and deadsnakes' focal dist was EMPTIED
 #               (focal left standard support 2025-04; its Packages index
@@ -119,9 +122,9 @@ case "${TPKB_FAMILY:-}" in
 
     if ! have_host_python; then
       # The pinned python-build-standalone host python (see the header):
-      # 3.13 satisfies configure's PYTHON_FOR_REGEN search for both jit
-      # lines (3.13 and 3.14), and python3.13 lands on PATH ahead of the
-      # system python3 without replacing it.
+      # 3.13 satisfies configure's PYTHON_FOR_REGEN search for the 3.13,
+      # 3.14 and 3.15 jit lines, and python3.13 lands on PATH ahead of
+      # the system python3 without replacing it.
       pbs_tag="20260901"
       pbs_name="cpython-3.13.15+${pbs_tag}-$(uname -m)-unknown-linux-gnu-install_only"
       case "$(uname -m)" in

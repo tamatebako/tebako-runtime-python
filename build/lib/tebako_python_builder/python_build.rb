@@ -238,10 +238,12 @@ module TebakoPythonBuilder
     end
 
     # The runtime's abi facet (the release shard's additive `abi` key):
-    # the build's own EXT_SUFFIX stem (e.g. "cpython-313-x86_64-linux-gnu";
-    # the windows-msys shared shape spells it "cp314-mingw_x86_64_ucrt_gnu.pyd"
-    # — the source series' 0014 SOABI/EXT_SUFFIX port) — exactly the string
-    # native-extension wheels pin. Read off the BUILT exe itself (the host
+    # the build's own EXT_SUFFIX stem (e.g. "cpython-313-x86_64-linux-gnu",
+    # a free-threaded line "cpython-314t-x86_64-linux-gnu"; the
+    # windows-msys shared shape spells it
+    # "cp314-mingw_x86_64_ucrt_gnu.pyd" — the source series' 0014
+    # SOABI/EXT_SUFFIX port) — exactly the string native-extension wheels
+    # pin. Read off the BUILT exe itself (the host
     # is the target: no cross), run bare — dev mode, no image — so getpath
     # resolves the build tree.
     def abi
@@ -264,6 +266,33 @@ module TebakoPythonBuilder
         end
         line.sub(/\A\./, "")
       end
+    end
+
+    # The authoritative LLVM major for a source tree: read from the
+    # extracted Tools/jit/_llvm.py's _LLVM_VERSION (the owner) — an
+    # integer on 3.13/3.14 (`_LLVM_VERSION = 19`) and a quoted string on
+    # 3.15+ (`_LLVM_VERSION = "21"`); both spellings parse to the integer
+    # major. Public: specced directly on fixture trees.
+    def self.source_jit_llvm_major(src_root)
+      llvm_py = File.join(src_root, "Tools", "jit", "_llvm.py")
+      match = File.read(llvm_py).match(/^_LLVM_VERSION\s*=\s*["']?(\d+)["']?\s*$/)
+      return match[1].to_i if match
+
+      raise TebakoPythonBuilder::Error.new(
+        "#{llvm_py} carries no _LLVM_VERSION pin — the jit build cannot verify its toolchain", 113
+      )
+    end
+
+    # The LLVM tools this source's JIT build needs. Every line needs
+    # clang + llvm-readobj; 3.15+ carries Tools/jit/_dwarf.py, whose ELF
+    # unwind-info extraction also runs llvm-objdump and llvm-dwarfdump —
+    # Tools/jit/README.md's complete tool list for 3.15. Source-driven
+    # (the presence of _dwarf.py), never a hardcoded version compare.
+    # Public: specced directly.
+    def self.required_jit_tools(src_root)
+      tools = %w[clang llvm-readobj]
+      tools += %w[llvm-objdump llvm-dwarfdump] if File.file?(File.join(src_root, "Tools", "jit", "_dwarf.py"))
+      tools
     end
 
     private
@@ -289,7 +318,7 @@ module TebakoPythonBuilder
     end
 
     # The build tree spelling: flavored lines build in a FLAVOR-QUALIFIED
-    # tree (tfs-python-<base>-src-jit). The tarball's top-level directory
+    # tree (tfs-python-<base>-src-jit / -ft). The tarball's top-level directory
     # is flavor-less (tfs-python-<base>-src — the source factory's naming),
     # and the plain line's tree is this factory's scratch build tree, so a
     # jit extract must never unpack onto it: extraction lands in a staging
@@ -298,7 +327,7 @@ module TebakoPythonBuilder
     # objects would carry the wrong configure flags (make does not track
     # flag changes).
     def tree_name
-      "tfs-python-#{@python.base_version}-src#{@python.jit? ? "-#{@python.flavor}" : ""}"
+      "tfs-python-#{@python.base_version}-src#{@python.flavored? ? "-#{@python.flavor}" : ""}"
     end
 
     def extract
@@ -419,15 +448,47 @@ module TebakoPythonBuilder
     # A jit line adds --enable-experimental-jit (bare = "yes": the JIT is
     # compiled in AND on by default; PYTHON_JIT=0/1 override at runtime,
     # CPython whatsnew 3.13 — selecting the jit line IS opting into it).
-    def configure
+    # A free-threaded line adds --disable-gil (PEP 703: Py_GIL_DISABLED,
+    # ABIFLAGS/ABI_THREAD "t", the lib/python<X.Y>t stdlib dir, the
+    # cpython-XXXt EXT_SUFFIX); --with-mimalloc is explicit because
+    # configure REQUIRES mimalloc for --disable-gil (configure.ac's
+    # `--disable-gil requires mimalloc memory allocator` error) and the
+    # default is only "yes if C11 stdatomic.h is available" — naming it
+    # keeps the prerequisite a configure fact, never an ambient accident.
+    # The two flavors never combine: PythonVersion's grammar rejects a
+    # combined line (upstream rejects --enable-experimental-jit with
+    # --disable-gil, GH-133171), so configure can never see both.
+    # Public: the spec seam (python_build_spec) locks the flags per line.
+    def configure_args
       args = ["./configure",
               "--prefix=#{@platform.mount_root}",
               @platform.msys? ? "--enable-shared" : "--disable-shared",
               "--with-openssl=#{openssl_prefix}",
               "--with-openssl-rpath=no"]
       args << "--enable-experimental-jit" if @python.jit?
-      puts "-- Configuring CPython #{@python_version} (#{@platform.host_id}#{@python.jit? ? ", JIT on" : ""})"
-      TebakoPythonBuilder::BuildHelpers.run_with_capture(args, env: configure_env, chdir: src_dir)
+      if @python.free_threaded?
+        args << "--disable-gil"
+        args << "--with-mimalloc"
+      end
+      args
+    end
+
+    # The configure banner's flavor suffix ("", ", JIT on",
+    # ", free-threaded").
+    def configure_mode_label
+      modes = []
+      modes << "JIT on" if @python.jit?
+      modes << "free-threaded" if @python.free_threaded?
+      modes.empty? ? "" : ", #{modes.join(", ")}"
+    end
+
+    # Both are pure spec seams (configure calls them); keep them callable
+    # without the metaprogramming the Ruby rules ban.
+    public :configure_args, :configure_mode_label
+
+    def configure
+      puts "-- Configuring CPython #{@python_version} (#{@platform.host_id}#{configure_mode_label})"
+      TebakoPythonBuilder::BuildHelpers.run_with_capture(configure_args, env: configure_env, chdir: src_dir)
     rescue TebakoPythonBuilder::Error => e
       raise TebakoPythonBuilder::Error.new("'build_runtime' configure step failed: #{e.message}", 103)
     end
@@ -528,8 +589,9 @@ module TebakoPythonBuilder
     # --- the JIT toolchain gate (jit lines only) -------------------------
     #
     # CPython's copy-and-patch JIT compiles its stencils at BUILD time with
-    # an exact-major LLVM toolchain (clang + llvm-readobj; llvm-objdump
-    # optional) and a host python >= 3.11 running Tools/jit/build.py
+    # an exact-major LLVM toolchain (clang + llvm-readobj; 3.15+ also
+    # requires llvm-objdump + llvm-dwarfdump for Tools/jit/_dwarf.py's ELF
+    # unwind info) and a host python >= 3.11 running Tools/jit/build.py
     # (Tools/jit/README.md, PEP 744). Build-time ONLY: the stencils are
     # baked into the exe — the shipped runtime gains no runtime system
     # dependency (the tebako invariant). The gate runs before configure so
@@ -539,19 +601,11 @@ module TebakoPythonBuilder
     # -N-suffixed tools on PATH, or the homebrew llvm@N prefix) finds what
     # this gate verified.
 
-    # The authoritative LLVM major for this source: read from the
-    # extracted tree (Tools/jit/_llvm.py's _LLVM_VERSION — the owner) and
-    # asserted against the model's plan-time table (the parity arm — the
-    # matrix legs provisioned from that table).
+    # The authoritative LLVM major for this source: asserted against the
+    # model's plan-time table (the parity arm — the matrix legs
+    # provisioned from that table).
     def gate_jit_toolchain
-      llvm_py = File.join(src_dir, "Tools", "jit", "_llvm.py")
-      match = File.read(llvm_py).match(/^_LLVM_VERSION = (\d+)$/)
-      unless match
-        raise TebakoPythonBuilder::Error.new(
-          "#{llvm_py} carries no _LLVM_VERSION pin — the jit build cannot verify its toolchain", 113
-        )
-      end
-      major = match[1].to_i
+      major = self.class.source_jit_llvm_major(src_dir)
       planned = @python.jit_llvm_major
       if major != planned
         raise TebakoPythonBuilder::Error.new(
@@ -560,11 +614,13 @@ module TebakoPythonBuilder
         )
       end
 
-      clang_dir = resolve_jit_tool("clang", major)
-      readobj_dir = resolve_jit_tool("llvm-readobj", major)
+      tools = self.class.required_jit_tools(src_dir)
+      resolved = {}
       missing = []
-      missing << "clang" unless clang_dir
-      missing << "llvm-readobj" unless readobj_dir
+      tools.each do |tool|
+        dir = resolve_jit_tool(tool, major)
+        dir ? resolved[tool] = dir : missing << tool
+      end
       unless missing.empty?
         raise TebakoPythonBuilder::Error.new(
           "no LLVM #{major} #{missing.join("/")} resolvable for the #{@python_version} build — " \
@@ -573,8 +629,8 @@ module TebakoPythonBuilder
         )
       end
       gate_jit_host_python
-      @jit_env = { "PATH" => ([clang_dir, readobj_dir].uniq + [ENV.fetch("PATH", "")]).join(File::PATH_SEPARATOR) }
-      puts "-- JIT toolchain: LLVM #{major} (clang: #{clang_dir}/clang, llvm-readobj: #{readobj_dir}/llvm-readobj)"
+      @jit_env = { "PATH" => (resolved.values.uniq + [ENV.fetch("PATH", "")]).join(File::PATH_SEPARATOR) }
+      puts "-- JIT toolchain: LLVM #{major} (#{tools.map { |tool| "#{tool}: #{resolved[tool]}/#{tool}" }.join(", ")})"
     end
 
     # The dir carrying `tool` at exactly the required major (nil when

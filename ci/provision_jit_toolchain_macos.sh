@@ -35,7 +35,7 @@
 # Three sources, by what the runner can actually give:
 #   a keg on the image      used as is (the arm64 image ships llvm@18).
 #   arm64, keg missing      `brew install llvm@N` — Homebrew bottles exist
-#                           for arm64 macOS.
+#                           for arm64 macOS (llvm@21's bottle is 21.1.8).
 #   x86_64, keg missing     the OFFICIAL LLVM release tarball instead.
 #                           Homebrew ships no x86_64 macOS bottle for any
 #                           llvm@N (arm64 + Linux only), so `brew install`
@@ -52,6 +52,13 @@
 #                           found` (run 48977217170), so SDKROOT is
 #                           exported from `xcrun --show-sdk-path` — the
 #                           same SDK Apple's own cc builds the rest with.
+#                           LLVM 21 has no official macOS-X64 tarball at
+#                           all (llvm/llvm-project publishes Linux and
+#                           macOS-ARM64 LLVM 21.x binaries only), so major
+#                           21 is deliberately absent from pin_for: the
+#                           3.15 jit lines skip macos/x86_64 loudly in
+#                           the matrix engine (PythonVersion::
+#                           JIT_TOOLCHAIN_GAPS) rather than fail here.
 #
 # Usage: ci/provision_jit_toolchain_macos.sh LLVM_MAJOR ARCH   (x86_64 | arm64)
 # Env:   GH_TOKEN (the release download), RUNNER_TEMP, GITHUB_PATH.
@@ -94,12 +101,19 @@ esac
 pin_for() {
   case "$1" in
     19) echo "19.1.7 49405e75fbe7ad6f8139a33f59ec8c5112b75b3027405c7b92d19f4c6f02c78a" ;;
+    # 21: no official LLVM macOS-X64 binary exists (see the header) — the
+    # matrix engine skips 3.15 jit lines on macos/x86_64.
+    21) return 2 ;;
     *) return 1 ;;
   esac
 }
 
 if ! line="$(pin_for "${major}")"; then
-  echo "::error::no official LLVM pin for major ${major} — add it to ci/provision_jit_toolchain_macos.sh (the llvm/llvm-project release llvmorg-<pin> and its macOS-X64 tarball sha256)" >&2
+  if [ "${major}" = "21" ]; then
+    echo "::error::LLVM 21 ships no official macOS-X64 release asset (llvm/llvm-project publishes only Linux and macOS-ARM64 LLVM 21.x binaries) — the 3.15 jit line skips macos/x86_64 in PythonVersion::JIT_TOOLCHAIN_GAPS; no provisioner pin exists to add" >&2
+  else
+    echo "::error::no official LLVM pin for major ${major} — add it to ci/provision_jit_toolchain_macos.sh (the llvm/llvm-project release llvmorg-<pin> and its macOS-X64 tarball sha256)" >&2
+  fi
   exit 2
 fi
 read -r pin sha <<<"${line}"

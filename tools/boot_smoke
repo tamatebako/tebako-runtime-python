@@ -191,6 +191,17 @@
 #                        the JIT capability; a plain line reports its
 #                        ABSENCE (a --enable-experimental-jit leak into
 #                        the plain build fails the leg)          [POSIX]
+#   free-threaded        the flavor split, both directions: a -ft LINE
+#                        (--disable-gil) reports the free-threaded build
+#                        (Py_GIL_DISABLED) and sys._is_gil_enabled()
+#                        follows PYTHON_GIL both ways — PYTHON_GIL=0
+#                        keeps the GIL disabled, PYTHON_GIL=1 enables it
+#                        — with the shipped extension set (ssl, sqlite3,
+#                        zlib, hashlib) imported first so a
+#                        non-free-thread-safe extension cannot silently
+#                        re-enable the GIL (Py_mod_gil); a plain line
+#                        reports its ABSENCE (Py_GIL_DISABLED falsy,
+#                        _is_gil_enabled() always True)          [POSIX]
 #
 # The jit probe is per-line: 3.14+ answers sys._jit.is_available() AND
 # is_enabled() (the sys._jit namespace is 3.14's — python/cpython#133231;
@@ -199,6 +210,12 @@
 # the configure-time -D_Py_JIT out of the installed sysconfig
 # (CONFIGURE_CFLAGS_NODIST) — the tier-2 optimizer install at init
 # (PYTHON_JIT=1) is itself exercised by the boot surviving.
+#
+# The free-threaded probe is per-line too: the extension imports run
+# under each PYTHON_GIL setting because a native extension lacking
+# Py_MOD_GIL_NOT_USED re-enables the GIL with a warning — the shipped
+# ssl/sqlite3/zlib/hashlib set must keep the runtime free-threaded. The
+# driver hands PYTHON_GIL through the process env untouched.
 #
 # POSIX legs run the full set — every boot under the inherited PATH (the
 # platform's own loader machinery needs it). A windows leg runs bare +
@@ -222,7 +239,7 @@
 #                                socket-timeout|mp-spawn|e-flag|
 #                                mount-root-override|
 #                                mount-root-malformed|override-ungranted|jit|
-#                                compute-floor]
+#                                free-threaded|compute-floor]
 #
 # Exit codes: 0 green · 141 usage/resolution · 143 a scenario failed.
 
@@ -457,9 +474,11 @@ end
 # (tebako#716): tebako-runtime-<tebako version>-[<lang>-]<line>-<triplet>[.exe]
 # — the language segment rides only >= 0.3.0 lines (PackageName owns the
 # gate); the parse accepts both spellings forever, exactly like the
-# tebako-release gem's dual-era parser. Returns nil for
-# an --exe path outside the grammar — the flavor assertion is meaningless
-# without a declared line (the dev-debug path; the caller degrades).
+# tebako-release gem's dual-era parser. The line grammar (x.y.z plus an
+# optional -jit or -ft flavor) is PythonVersion's — this method only
+# strips the framing. Returns nil for an --exe path outside the grammar
+# — the flavor assertions are meaningless without a declared line (the
+# dev-debug path; the caller degrades).
 #
 # The triplet tail is matched against the HOST_IDS vocabulary, never the
 # probing interpreter's host_id: windows-11-arm's msys ruby is an x64
@@ -476,8 +495,8 @@ def expected_line(executable)
 
   rest = name[prefix.length..]
   # The new-era language segment (PackageName::LANG_SEGMENT is its single
-  # owner): strip it when present. Lines are numeric (x.y.z[-jit]), so a
-  # leading <lang>- is unambiguous; a FOREIGN segment stays in rest and
+  # owner): strip it when present. Lines are numeric (x.y.z[-jit|-ft]), so
+  # a leading <lang>- is unambiguous; a FOREIGN segment stays in rest and
   # fails the line parse below — nil, the documented degrade.
   lang = TebakoPythonBuilder::PackageName::LANG_SEGMENT
   rest = rest[(lang.length + 1)..] if rest.start_with?("#{lang}-")
@@ -535,6 +554,21 @@ def jit_probe(line)
   end
 end
 
+# The free-threaded capability probe (the header's free-threaded block):
+# import the shipped extension set FIRST (ssl/sqlite3/zlib/hashlib — a
+# non-free-thread-safe extension re-enables the GIL with a warning), then
+# report Py_GIL_DISABLED (the build ability, sysconfig) and
+# sys._is_gil_enabled() (the process state PYTHON_GIL drives). 3.13 is
+# the free-threaded floor; pre-3.13 has neither sys._is_gil_enabled nor
+# Py_GIL_DISABLED, so the probe degrades to the plain-line expectation
+# (gil-enabled: True).
+def free_threaded_probe
+  'import hashlib, sqlite3, ssl, sys, sysconfig, zlib; ' \
+    'print("FT-PROBE"); ' \
+    'print("gil-disabled-build:", bool(sysconfig.get_config_var("Py_GIL_DISABLED"))); ' \
+    'print("gil-enabled:", getattr(sys, "_is_gil_enabled", lambda: True)())'
+end
+
 # The PATH a windows boot gets on this leg: the Windows system directories
 # only (System32, the Windows root, Wbem) — never a mingw/msys toolchain
 # directory. This is the audience-rule condition (a bare windows machine)
@@ -559,7 +593,7 @@ end
 
 KNOWN_SCENARIOS = %w[bare boot payload entrypoint bad-mount materialize-boot alias-closure socket-timeout
                      mp-spawn e-flag mount-root-override mount-root-malformed override-ungranted jit
-                     compute-floor].freeze
+                     free-threaded compute-floor].freeze
 # Scenarios that build/read images with the tfs CLI (entrypoint and
 # alias-closure read the packed image back through it).
 TFS_SCENARIOS = %w[payload override-ungranted entrypoint alias-closure].freeze
@@ -568,8 +602,8 @@ def selected_scenarios(platform, only)
   selected = []
   selected += %w[bare] if %w[all bare].include?(only)
   if platform.posix?
-    selected += %w[boot payload mount-root-override jit] if
-      %w[all boot payload mount-root-override jit].include?(only)
+    selected += %w[boot payload mount-root-override jit free-threaded] if
+      %w[all boot payload mount-root-override jit free-threaded].include?(only)
   else
     selected += %w[materialize-boot alias-closure socket-timeout mp-spawn e-flag] if
       %w[all materialize-boot alias-closure socket-timeout mp-spawn e-flag].include?(only)
@@ -1150,6 +1184,34 @@ def run_scenarios(executable, platform, selected, tfs:, line:) # rubocop:disable
         expectation = line.jit? ? "jit-capable: True" : "jit-capable: False"
         check("jit: capability matches the #{line.python_version} line", out.include?(expectation),
               "expected #{expectation.inspect}\nstdout: #{out}\nstderr: #{err}")
+      when "free-threaded"
+        # Both directions ride one probe (the header's free-threaded
+        # block): a -ft line must report Py_GIL_DISABLED and follow
+        # PYTHON_GIL — 0 leaves the GIL disabled, 1 enables it — after
+        # importing the shipped extension set; a plain line reports the
+        # build's ABSENCE (a --disable-gil leak into a plain build fails
+        # the leg) and stays GIL-enabled under both settings.
+        unless File.file?(image)
+          check("free-threaded", false, "no sibling env image #{image}")
+          next
+        end
+        { "0" => false, "1" => true }.each do |gil_setting, gil_enabled|
+          out, err, st = boot(executable, ["-c", free_threaded_probe],
+                              { "TEBAKO_RUNTIME_IMAGE" => image, "PYTHON_GIL" => gil_setting })
+          expect_ok("free-threaded", out, err, st, "FT-PROBE")
+          build_expectation = line.free_threaded? ? "gil-disabled-build: True" : "gil-disabled-build: False"
+          check("free-threaded: build capability matches the #{line.python_version} line",
+                out.include?(build_expectation),
+                "expected #{build_expectation.inspect}\nstdout: #{out}\nstderr: #{err}")
+          expect_gil = if line.free_threaded?
+                         gil_enabled ? "gil-enabled: True" : "gil-enabled: False"
+                       else
+                         "gil-enabled: True"
+                       end
+          check("free-threaded: PYTHON_GIL=#{gil_setting} on the #{line.python_version} line",
+                out.include?(expect_gil),
+                "expected #{expect_gil.inspect}\nstdout: #{out}\nstderr: #{err}")
+        end
       end
     end
   end
@@ -1160,16 +1222,19 @@ puts "-- Boot smoke: #{executable} (#{platform.host_id})"
 selected = selected_scenarios(platform, options[:scenario])
 line = expected_line(executable)
 materialize_python_dll(executable, platform, line)
-if selected.include?("jit") && line.nil?
-  # The jit assertion needs the declared line; an --exe path outside the
-  # runtime-name grammar (a dev build) can't carry one. An explicit ask
-  # is a usage error; inside "all" the scenario degrades to a loud skip.
-  if options[:scenario] == "jit"
-    usage_error("scenario 'jit' needs a runtime-named executable " \
+%w[jit free-threaded].each do |flavor_scenario|
+  next unless selected.include?(flavor_scenario) && line.nil?
+
+  # The flavor assertions need the declared line; an --exe path outside
+  # the runtime-name grammar (a dev build) can't carry one. An explicit
+  # ask is a usage error; inside "all" the scenario degrades to a loud
+  # skip.
+  if options[:scenario] == flavor_scenario
+    usage_error("scenario '#{flavor_scenario}' needs a runtime-named executable " \
                 "(tebako-runtime-<tebako>-[<lang>-]<line>-<triplet>); got #{File.basename(executable)}")
   end
-  puts "note: jit scenario skipped — #{File.basename(executable)} is outside the runtime-name grammar"
-  selected -= ["jit"]
+  puts "note: #{flavor_scenario} scenario skipped — #{File.basename(executable)} is outside the runtime-name grammar"
+  selected -= [flavor_scenario]
 end
 usage_error("no scenarios selected") if selected.empty?
 tfs = (selected & TFS_SCENARIOS).any? ? resolve_tfs(options[:tfs]) : nil

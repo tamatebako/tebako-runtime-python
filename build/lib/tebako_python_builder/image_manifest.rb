@@ -128,9 +128,11 @@ module TebakoPythonBuilder
 
     # kind=runtime PROVIDES (spec 03 §2.2): the engine line the dispatcher
     # matches runtime_requirements against, the source provenance, and the
-    # locked runtime capability triple. abi_line is the python major.minor
-    # (the "3.13" line; the exact EXT-SUFFIX stem rides the release
-    # shard's additive `abi` facet).
+    # locked runtime capability triple. abi_line is the python ABI line —
+    # "3.13" for the GIL-enabled build, "3.13t" for the free-threaded
+    # build (PythonVersion#abi_line; the exact EXT-SUFFIX stem rides the
+    # release shard's additive `abi` facet, cpython-314t-… on a
+    # free-threaded line).
     # implementation + language_version are the spec 28 §8 axis:
     # `implementation` is REQUIRED for kind: runtime (the spawn edge's
     # filter) and cpython is the python implementation of record.
@@ -139,10 +141,11 @@ module TebakoPythonBuilder
     # identity carries the same string, parsed off the package name).
     # `language_version` is the language level the runtime implements:
     # the mri rule (equals version) for the unflavored lines, the BASE
-    # version for a flavored one — a jit build speaks exactly CPython
-    # 3.13.15, and a pure-language requirement (>= 3.13, < 3.14) matches
-    # both flavors at the language level; choosing between them is a
-    # release-line pin, never a constraint (spec 28 §8's mode rule).
+    # version for a flavored one — a jit or free-threaded build speaks
+    # exactly CPython 3.13.15, and a pure-language requirement (>= 3.13,
+    # < 3.14) matches both flavors at the language level; choosing between
+    # them is a release-line pin, never a constraint (spec 28 §8's mode
+    # rule).
     # Both predate v0.1.0's manifests — cached v0.1.0 installs stay
     # eligible through the resolver's compat window (tpkg::runtime_store).
     # windows_boot (schema_minor 11) is emitted for MSYS builds only: the

@@ -240,36 +240,75 @@ source_release: "v0.3.9"
 release_tooling: "v0.5.6"
 
 # The python version catalog this factory builds and publishes. Mirrors
-# tamatebako/python's versions.yml at source release v0.3.6 (3.11.16,
-# 3.12.14, 3.13.15, 3.14.7). The source factory owns the
-# version PINS (url/sha256/line); this catalog selects which published
-# versions the matrix grammar expands over — the same split as
+# tamatebako/python's versions.yml at source release v0.3.9 (the
+# 3.11.16/3.12.14/3.13.15/3.14.7/3.15.2/3.15.3 pins). The source factory
+# owns the version PINS (url/sha256/line); this catalog selects which
+# published versions the matrix grammar expands over — the same split as
 # tamatebako/ruby's versions.yml vs tebako-runtime-ruby's
 # .github/matrix.json; the catalog itself lives here next to the pins.
 #
-# Flavor lines (the x.y.z-jit suffix — grammar owned by
-# PythonVersion::LINE_PATTERN): a build ability rides the RELEASE LINE,
-# never a selector axis (spec 28 §8's truffleruby native/jvm precedent).
-# A jit line builds the SAME pristine source with
-# --enable-experimental-jit (PEP 744, 3.13+) and publishes as a sibling
-# line: tebako-runtime-<tebako>-[<lang>-]3.13.15-jit-<triplet> (the
-# language segment rides only >= 0.3.0 lines — tebako#716). The LLVM toolchain
-# is a BUILD-TIME-only dependency (the JIT stencils are compiled into the
-# exe; the shipped runtime gains no runtime system dependency —
-# CPython's Tools/jit/README.md). tidy deliberately carries no jit line:
-# the dogfood driver stays the plain 3.13.15. jit legs exist for
-# linux-gnu + macos ONLY: CPython's JIT target whitelist
-# (Tools/jit/_targets.py) rejects *-linux-musl upstream — the matrix
-# engine skips the combination with a loud note (a musl enablement patch
-# would belong to tamatebako/python, not this factory).
+# Flavor lines (x.y.z-<flavor> — grammar owned by
+# PythonVersion::LINE_PATTERN; schema/contract.schema.yml mirrors it): a
+# build ability rides the RELEASE LINE, never a selector axis (spec 28
+# §8's truffleruby native/jvm precedent). One flavor per line:
+#
+#   -jit  CPython's experimental copy-and-patch JIT, built from the SAME
+#         pristine source with --enable-experimental-jit (PEP 744, 3.13+).
+#         Publishes capability token `jit`. The exact-major LLVM
+#         toolchain is BUILD-TIME-only (the stencils are compiled into
+#         the exe; no runtime system dependency — CPython's
+#         Tools/jit/README.md): 3.13 -> LLVM 18, 3.14 -> 19, 3.15 -> 21
+#         (3.15 spells _LLVM_VERSION as the quoted string "21" and its
+#         Tools/jit/_dwarf.py also requires llvm-objdump + llvm-dwarfdump;
+#         PythonBuild's gate re-verifies the plan table against the
+#         extracted source). Jit legs exist for linux-gnu + macos ONLY:
+#         upstream's JIT target whitelist (Tools/jit/_targets.py) rejects
+#         *-linux-musl and admits MSVC windows only — the matrix engine
+#         skips those combinations with a loud note. The 3.15 jit line's
+#         macos/x86_64 leg is also skipped loudly: LLVM 21 ships no
+#         official macOS-X64 prebuilt (llvm/llvm-project has Linux and
+#         macOS-ARM64 binaries only) and Homebrew has no x86_64 macOS
+#         llvm@21 bottle, so the build-time toolchain cannot be
+#         provisioned there (PythonVersion::JIT_TOOLCHAIN_GAPS — a
+#         factory provisioning gap, not a target-whitelist rejection).
+#
+#   -ft   CPython's free-threaded build, built with --disable-gil (PEP
+#         703; officially supported from 3.14, PEP 779) and explicit
+#         --with-mimalloc (configure requires mimalloc for --disable-gil).
+#         Publishes capability token `free_threaded`; the stdlib directory
+#         is lib/python<X.Y>t, the EXT_SUFFIX stem and manifest abi_line
+#         carry the `t` (cpython-314t-…, abi_line "3.14t"), and
+#         sys._is_gil_enabled() follows PYTHON_GIL=0/1 at runtime. The
+#         suffix spelling is `-ft`, not CPython's ABI tag `t` (3.14.7t):
+#         the release line follows spec 05 §5's `-label` component
+#         grammar, the ABI tag stays in the abi facet. Ft legs exist for
+#         POSIX (linux-gnu, linux-musl, macos); windows is skipped loudly
+#         (CPython's free-threaded Windows build is MSVC-only upstream
+#         and the windows-msys mingw source series carries no
+#         free-threaded arm). The catalog opens the officially supported
+#         lines (3.14.7-ft and 3.15.3-ft); 3.13's experimental preview is
+#         not opened as a line.
+#
+# The two flavors CANNOT combine: upstream rejects
+# --enable-experimental-jit with --disable-gil (3.14 configure
+# AC_MSG_ERROR; 3.15 AC_MSG_WARN "does not work correctly", GH-133171).
+# The grammar admits one flavor per line and rejects the combined
+# spelling (-jit-ft / -ft-jit) by name at parse (exit 109).
+# Comparison rule (owner: tpkg::versions::compare, spec 05 §5): a plain
+# component ranks above a suffixed one (3.14.7 > 3.14.7-jit > 3.14.7-ft
+# by suffix lexicographic order), so a flavored line never wins a newest
+# pick over its plain twin; a line is selected by an exact pin
+# (TEBAKO_PYTHON_VERSION=3.14.7-ft, .tebako-tools.yaml / config
+# `version:`, or a payload's exact = 3.14.7-ft constraint).
 #
 # Set grammar (tebako-runtime-ruby's semantics):
 #   catalog — every version this factory publishes
-#   full    — the tip of every supported line (jit lines included)
-#   tidy    — the primary dogfood set (the xml2rfc driving line)
+#   full    — the tip of every supported line (flavor lines included)
+#   tidy    — the primary dogfood set (the xml2rfc driving line); no
+#             flavor line — the dogfood driver stays the plain 3.13.15
 python:
-  catalog: ["3.11.16", "3.12.14", "3.13.15", "3.14.7", "3.15.2", "3.15.3", "3.13.15-jit", "3.14.7-jit"]
-  full: ["3.11.16", "3.12.14", "3.13.15", "3.14.7", "3.15.2", "3.15.3", "3.13.15-jit", "3.14.7-jit"]
+  catalog: ["3.11.16", "3.12.14", "3.13.15", "3.14.7", "3.15.2", "3.15.3", "3.13.15-jit", "3.14.7-jit", "3.15.2-jit", "3.15.3-jit", "3.14.7-ft", "3.15.3-ft"]
+  full: ["3.11.16", "3.12.14", "3.13.15", "3.14.7", "3.15.2", "3.15.3", "3.13.15-jit", "3.14.7-jit", "3.15.2-jit", "3.15.3-jit", "3.14.7-ft", "3.15.3-ft"]
   tidy: ["3.13.15"]
 
 # The sqlite amalgamation the POSIX legs vendor for the _sqlite3

@@ -75,8 +75,11 @@ $defs:
       type: string
       # The line grammar's owner is PythonVersion::LINE_PATTERN
       # (build/lib/tebako_python_builder/python_version.rb): x.y.z plus
-      # the optional flavor suffix (the release-line ability axis —
-      # spec 28 §8). This pattern mirrors it; the lint gate validates
-      # the catalog against both.
-      pattern: '^\d+\.\d+\.\d+(-jit)?$'
+      # the optional single flavor suffix — -jit (copy-and-patch JIT) or
+      # -ft (free-threaded, --disable-gil) — the release-line ability axis
+      # (spec 28 §8). The flavors never combine (upstream rejects
+      # --enable-experimental-jit with --disable-gil, GH-133171). This
+      # pattern mirrors the owner; the lint gate validates the catalog
+      # against both.
+      pattern: '^\d+\.\d+\.\d+(-(?:jit|ft))?$'
     uniqueItems: true

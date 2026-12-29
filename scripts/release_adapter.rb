@@ -39,14 +39,28 @@ require "tebako_python_builder"
 # each grammar (TebakoPythonBuilder::PythonVersion — spec 00 §10's
 # single-owner rule; nothing here re-derives a name or a grammar).
 class PythonReleaseAdapter < TebakoRelease::Adapter
-  # The additive capabilities display line of a manifest entry: jit marks
-  # the release line's CPython copy-and-patch JIT build (PEP 744, the
-  # x.y.z-jit flavor) — display metadata owned by this factory, never a
-  # selector axis.
+  # The audit's expected-package filter: the release job expands
+  # EXPECTED_ENV_MATRIX × EXPECTED_PYTHON_MATRIX and must skip exactly
+  # the (os, arch, version) combinations the matrix engine skipped
+  # loudly — jit on linux-musl/windows, the 3.15 jit line on
+  # macos/x86_64 (no prebuilt LLVM 21), free-threaded lines on windows.
+  # PythonVersion owns both gate reasons (the same truth compute_matrix
+  # emits notes from), so the audit and the plan can never disagree.
+  def capable_pair?(os, arch, version)
+    python = TebakoPythonBuilder::PythonVersion.new(version)
+    python.jit_unavailable_reason(os, arch).nil? && python.free_threaded_unavailable_reason(os, arch).nil?
+  end
+
+  # The additive capabilities display line of a manifest entry (the
+  # shared vocabulary: jit | free_threaded | musl | sdk | windows_signed):
+  # `jit` marks the release line's CPython copy-and-patch JIT build
+  # (PEP 744, the x.y.z-jit flavor) and `free_threaded` the free-threaded
+  # build (--disable-gil, the x.y.z-ft flavor; PEP 703/779) — display
+  # metadata owned by this factory, never a selector axis. PythonVersion
+  # owns the flavor-to-token truth (its capabilities method).
   def capabilities(version:, platform_id:)
     _ = platform_id
-    python = TebakoPythonBuilder::PythonVersion.new(version)
-    python.jit? ? [TebakoPythonBuilder::PythonVersion::FLAVOR_JIT] : []
+    TebakoPythonBuilder::PythonVersion.new(version).capabilities
   end
 
   # The PE name the store materializes next to a windows exe so its
@@ -59,7 +73,8 @@ class PythonReleaseAdapter < TebakoRelease::Adapter
   end
 
   # The package-name grammar's version capture (x.y.z plus the optional
-  # -jit flavor suffix) — PythonVersion::LINE_GRAMMAR_SOURCE owns it.
+  # -jit or -ft flavor suffix) — PythonVersion::LINE_GRAMMAR_SOURCE owns
+  # it.
   def version_grammar_source
     TebakoPythonBuilder::PythonVersion::LINE_GRAMMAR_SOURCE
   end
