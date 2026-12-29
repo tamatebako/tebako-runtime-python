@@ -349,7 +349,7 @@ issue-139 layout from day one — **no legacy monolith-only mode**):
 ```
 tamatebako/python release          tamatebako/tebako release
 tfs-python-<v>-src.tar.gz          link-unit-<ver>-<pid>.tar.gz
-+ SHA256SUMS (trust anchor)        (spec-17 driver + tfs + closure)
++ <asset>.sha256 (trust anchor)    (spec-17 driver + tfs + closure)
         |                                   |
         v                                   v
    fetch + verify  ────────►  link the driver into python3

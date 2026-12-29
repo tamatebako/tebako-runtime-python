@@ -34,20 +34,28 @@ RSpec.describe TebakoPythonBuilder::SourceFetcher do
   let(:msys_platform) { TebakoPythonBuilder::Platform.new("x86_64-w64-mingw32") }
   let(:posix_platform) { TebakoPythonBuilder::Platform.new("x86_64-pc-linux-gnu") }
 
-  # A staged release mirror: SHA256SUMS + the asset bytes it names,
-  # served over file:// — no spec touches the network.
-  def stage_release(dir, assets)
+  # A staged sidecar-era release mirror: each asset beside its own
+  # write-once `<asset>.sha256` sidecar, served over file:// — no spec
+  # touches the network.
+  def stage_release(dir, assets, opts = {})
     FileUtils.mkdir_p(dir)
-    sums = assets.map do |name, bytes|
+    sidecars = opts.fetch(:sidecars, true)
+    sums = opts.fetch(:sums, false)
+    assets.each do |name, bytes|
       File.binwrite(File.join(dir, name), bytes)
-      "#{Digest::SHA256.hexdigest(bytes)}  #{name}"
+      next unless sidecars
+
+      File.write(File.join(dir, "#{name}.sha256"), "#{Digest::SHA256.hexdigest(bytes)}  #{name}\n")
     end
-    File.write(File.join(dir, "SHA256SUMS"), "#{sums.join("\n")}\n")
+    return unless sums
+
+    lines = assets.map { |name, bytes| "#{Digest::SHA256.hexdigest(bytes)}  #{name}" }
+    File.write(File.join(dir, "SHA256SUMS"), "#{lines.join("\n")}\n")
   end
 
-  def staged_fetcher(dir, assets)
+  def staged_fetcher(dir, assets, opts = {})
     mirror = File.join(dir, "mirror")
-    stage_release(mirror, assets)
+    stage_release(mirror, assets, opts)
     described_class.new(cache_dir: File.join(dir, "cache"), release: "v9.9.9", mirror: "file://#{mirror}")
   end
 
@@ -64,7 +72,7 @@ RSpec.describe TebakoPythonBuilder::SourceFetcher do
   end
 
   describe "#fetch" do
-    it "fetches the platform's scenario asset, verified against SHA256SUMS" do
+    it "fetches the platform's scenario asset, verified against its .sha256 sidecar" do
       Dir.mktmpdir do |dir|
         fetcher = staged_fetcher(dir, "tfs-python-3.14.7-src.tar.gz" => "pristine",
                                       "tfs-python-3.14.7-src-windows-msys.tar.gz" => "patched")
@@ -80,10 +88,30 @@ RSpec.describe TebakoPythonBuilder::SourceFetcher do
           .to eq(["tfs-python-3.14.7-src.tar.gz", "tfs-python-3.14.7-src.tar.gz"])
       end
     end
+
+    it "falls back to the legacy SHA256SUMS when the sidecar is absent (pre-sidecar release)" do
+      Dir.mktmpdir do |dir|
+        fetcher = staged_fetcher(dir, { "tfs-python-3.14.7-src.tar.gz" => "pristine" },
+                                 sidecars: false, sums: true)
+        path, sha = fetcher.fetch("3.14.7")
+        expect(File.binread(path)).to eq("pristine")
+        expect(sha).to eq(Digest::SHA256.hexdigest("pristine"))
+      end
+    end
+
+    it "refuses a malformed sidecar, naming the asset" do
+      Dir.mktmpdir do |dir|
+        fetcher = staged_fetcher(dir, "tfs-python-3.14.7-src.tar.gz" => "pristine")
+        File.write(File.join(dir, "mirror", "tfs-python-3.14.7-src.tar.gz.sha256"),
+                   "#{Digest::SHA256.hexdigest("pristine")}  other.tar.gz\n")
+        expect { fetcher.fetch("3.14.7") }
+          .to raise_error(TebakoPythonBuilder::Error, /tfs-python-3\.14\.7-src\.tar\.gz\.sha256: not a trust-anchor sidecar/)
+      end
+    end
   end
 
   describe "#tarball_sha256" do
-    it "reads the platform's scenario asset sum from the pinned SHA256SUMS" do
+    it "reads the platform's scenario asset sum from its .sha256 sidecar" do
       Dir.mktmpdir do |dir|
         fetcher = staged_fetcher(dir, "tfs-python-3.14.7-src.tar.gz" => "pristine",
                                       "tfs-python-3.14.7-src-windows-msys.tar.gz" => "patched")
@@ -94,13 +122,53 @@ RSpec.describe TebakoPythonBuilder::SourceFetcher do
       end
     end
 
-    it "fails named when the line's windows-msys asset is absent from SHA256SUMS" do
+    it "fails named when the line's windows-msys asset has neither sidecar nor SHA256SUMS entry" do
       Dir.mktmpdir do |dir|
         fetcher = staged_fetcher(dir, "tfs-python-3.13.15-src.tar.gz" => "pristine")
 
         expect { fetcher.tarball_sha256("3.13.15", platform: msys_platform) }
-          .to raise_error(TebakoPythonBuilder::Error, /tfs-python-3\.13\.15-src-windows-msys\.tar\.gz/)
+          .to raise_error(TebakoPythonBuilder::Error,
+                          /tfs-python-3\.13\.15-src-windows-msys\.tar\.gz not found in tamatebako\/python release/)
       end
+    end
+  end
+
+  describe "#sha256sums" do
+    it "builds the release index from a mirror's per-asset sidecars" do
+      Dir.mktmpdir do |dir|
+        fetcher = staged_fetcher(dir, "tfs-python-3.14.7-src.tar.gz" => "pristine",
+                                      "tfs-python-3.14.7-src-windows-msys.tar.gz" => "patched")
+        expect(fetcher.sha256sums).to eq(
+          "tfs-python-3.14.7-src.tar.gz" => Digest::SHA256.hexdigest("pristine"),
+          "tfs-python-3.14.7-src-windows-msys.tar.gz" => Digest::SHA256.hexdigest("patched")
+        )
+      end
+    end
+
+    it "falls back to a pre-sidecar mirror's legacy SHA256SUMS" do
+      Dir.mktmpdir do |dir|
+        fetcher = staged_fetcher(dir, { "tfs-python-3.14.7-src.tar.gz" => "pristine" },
+                                 sidecars: false, sums: true)
+        expect(fetcher.sha256sums).to eq("tfs-python-3.14.7-src.tar.gz" => Digest::SHA256.hexdigest("pristine"))
+      end
+    end
+
+    it "reads a remote release's asset listing digests (tarballs only)" do
+      allow(TebakoPythonBuilder::BuildHelpers).to receive(:release_assets).and_return(
+        [
+          { "name" => "tfs-python-3.14.7-src.tar.gz",
+            "digest" => "sha256:#{Digest::SHA256.hexdigest("pristine")}" },
+          { "name" => "tfs-python-3.14.7-src.tar.gz.sha256",
+            "digest" => "sha256:#{Digest::SHA256.hexdigest("sidecar")}" },
+          { "name" => "tfs-python-3.15.3-src.tar.gz",
+            "digest" => "sha256:#{Digest::SHA256.hexdigest("other")}" }
+        ]
+      )
+      remote = described_class.new(cache_dir: Dir.mktmpdir, release: "v9.9.9")
+      expect(remote.sha256sums).to eq(
+        "tfs-python-3.14.7-src.tar.gz" => Digest::SHA256.hexdigest("pristine"),
+        "tfs-python-3.15.3-src.tar.gz" => Digest::SHA256.hexdigest("other")
+      )
     end
   end
 end

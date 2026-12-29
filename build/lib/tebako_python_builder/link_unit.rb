@@ -37,8 +37,8 @@ module TebakoPythonBuilder
   #
   # Trust anchor (tebako-runtime-ruby ci/link-unit-download.sh's shape,
   # in-process instead of the gh CLI): the release API's per-asset
-  # `digest` field — the release SHA256SUMS does NOT cover the link-unit
-  # assets. A checksum MISMATCH is a hard error (124), never a silent
+  # `digest` field — the release publishes no SHA256SUMS index covering
+  # the link-unit assets. A checksum MISMATCH is a hard error (124), never a silent
   # fallback — bytes that disagree with the API are a supply-chain event.
   # A pin MISS (the release ships no unit for this platform) is a named
   # error too (123): v2.1.5 ships all seven legs, and the build-from-
