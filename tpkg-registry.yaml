@@ -1,25 +1,26 @@
-# =============================================================================
-# tpkg-registry.yaml — the tebako-runtime-python runtime registry (spec 04 §2)
-#
-# OWNED BY tools/registry_update.rb — rendered from a release's per-package
-# .manifest.json shards by the publish workflow's release job and
-# landed on main by bot PR (spec 13 §2a). NEVER hand-edit: the one sanctioned
-# manual mark is `status: withdrawn` on a version entry (spec 04 §2 — release
-# assets are immutable, so withdrawal is the only remedy for a bad published
-# artifact), and the renderer preserves those marks across renders.
-#
-# kind: runtime entries carry NO entrypoints key (the registry validator:
-# only apps and toolkits declare entrypoints) and ALWAYS carry `engine`
-# (spec 04 §2 MINOR 1 — the edge-discovery key; an engine-less runtime
-# entry is invisible to `kind: runtime` edges) AND `implementation`
-# (spec 28 §8 — the flavor axis; an implementation-named edge sees only
-# entries carrying its key, so an implementation-less entry is invisible
-# to e.g. the xml2rfc provider's `implementation: cpython` edge).
-# Versions are the composite
-# `<python>-<tebako>` keys (one python ships on several tebako lines; a
-# build-variant python such as 3.13.15-jit keeps its suffix inside the
-# composite — spec 05 §5's plain-wins rule ranks it below its plain twin).
-# =============================================================================
+    # =============================================================================
+    # tpkg-registry.yaml — the tebako-runtime-python runtime registry (spec 04 §2)
+    #
+    # OWNED BY tools/registry_update.rb — rendered from a release's per-package
+    # .manifest.json shards by the publish workflow's release job and
+    # landed on main by bot PR (spec 13 §2a). NEVER hand-edit: the one sanctioned
+    # manual mark is `status: withdrawn` on a version entry (spec 04 §2 — release
+    # assets are immutable, so withdrawal is the only remedy for a bad published
+    # artifact), and the renderer preserves those marks across renders.
+    #
+    # kind: runtime entries carry NO entrypoints key (the registry validator:
+    # only apps and toolkits declare entrypoints) and ALWAYS carry `engine`
+    # (spec 04 §2 MINOR 1 — the edge-discovery key; an engine-less runtime
+    # entry is invisible to `kind: runtime` edges) AND `implementation`
+    # (spec 28 §8 — the flavor axis; an implementation-named edge sees only
+    # entries carrying its key, so an implementation-less entry is invisible
+    # to e.g. the xml2rfc provider's `implementation: cpython` edge).
+    # Versions are the composite
+    # `<python>-<tebako>` keys (one python ships on several tebako lines; a
+    # build-variant python such as 3.13.15-jit keeps its suffix inside the
+    # composite — spec 05 §5's plain-wins rule ranks it below its plain twin;
+# the same holds for the free-threaded 3.14.7-ft line).
+    # =============================================================================
 schema_version: 1
 payloads:
 - name: python
@@ -1501,6 +1502,28 @@ payloads:
         sha256: a15ae94e0586f9f988b680c21ae17f2c0bf401cdd43dda97ed96705059385a00
     release:
       ref: tfs:github:tamatebako/tebako-runtime-python:v0.3.9
+  - version: 3.14.7-ft-0.3.9
+    platforms:
+      aarch64-linux-gnu:
+        artifact: tebako-runtime-0.3.9-python-3.14.7-ft-linux-gnu-arm64.tfs
+        sha256: 577f5152f9c2f5c3b2b1314c5639be3315cbcdd4d2f2379f9873d8059095cfa4
+      aarch64-linux-musl:
+        artifact: tebako-runtime-0.3.9-python-3.14.7-ft-linux-musl-arm64.tfs
+        sha256: 31ea488d19369cde056b6be508ee32f1330a261e264a9a03a4ee9196deaea8fd
+      aarch64-macos:
+        artifact: tebako-runtime-0.3.9-python-3.14.7-ft-macos-arm64.tfs
+        sha256: 3ff3d41cb0d648c37394de0ca9a4027ff2588fd7bdac1aa92d91ec6dfbe6d6c7
+      x86_64-linux-gnu:
+        artifact: tebako-runtime-0.3.9-python-3.14.7-ft-linux-gnu-x86_64.tfs
+        sha256: f1d9622707437d5a3409ad6f180d78218969d71942f0d00727217c8d16eb9bee
+      x86_64-linux-musl:
+        artifact: tebako-runtime-0.3.9-python-3.14.7-ft-linux-musl-x86_64.tfs
+        sha256: a7e4e173470e6e95b0970c3f1345577ba47ef1a0b8bf3d38890723b8e64bd9e4
+      x86_64-macos:
+        artifact: tebako-runtime-0.3.9-python-3.14.7-ft-macos-x86_64.tfs
+        sha256: c59d6653fb687f34d334c4c4c20e3cf0863a33e1981f26711bd2a21b4d328886
+    release:
+      ref: tfs:github:tamatebako/tebako-runtime-python:v0.3.9
   - version: 3.14.7-jit-0.2.0
     platforms:
       aarch64-linux-gnu:
@@ -2275,6 +2298,19 @@ payloads:
         sha256: 6b66c97544b6f2ae65b80f424e26ffbb292c65c4f0b27613f9aaaf5bb3a851bd
     release:
       ref: tfs:github:tamatebako/tebako-runtime-python:v0.3.9
+  - version: 3.15.2-jit-0.3.9
+    platforms:
+      aarch64-linux-gnu:
+        artifact: tebako-runtime-0.3.9-python-3.15.2-jit-linux-gnu-arm64.tfs
+        sha256: c51715b01d1a27af5f003372b65a049bbeb32e1d6cf546c57aef7cf134094632
+      aarch64-macos:
+        artifact: tebako-runtime-0.3.9-python-3.15.2-jit-macos-arm64.tfs
+        sha256: ae30c90ff55525ba5e1a61c30fc7d4a3554658427e3b32cef5fcf79b10fb9dde
+      x86_64-linux-gnu:
+        artifact: tebako-runtime-0.3.9-python-3.15.2-jit-linux-gnu-x86_64.tfs
+        sha256: 984a4f0981c112463fd76239fda41b47466c9a9c92b993a52c6f91f0e97ef0c5
+    release:
+      ref: tfs:github:tamatebako/tebako-runtime-python:v0.3.9
   - version: 3.15.2-0.3.9
     platforms:
       aarch64-linux-gnu:
@@ -2295,6 +2331,41 @@ payloads:
       x86_64-macos:
         artifact: tebako-runtime-0.3.9-python-3.15.2-macos-x86_64.tfs
         sha256: d0fb50791802f93f62c68ae81c8aebc3ddf6769815aed757427e7fc9960136f7
+    release:
+      ref: tfs:github:tamatebako/tebako-runtime-python:v0.3.9
+  - version: 3.15.3-ft-0.3.9
+    platforms:
+      aarch64-linux-gnu:
+        artifact: tebako-runtime-0.3.9-python-3.15.3-ft-linux-gnu-arm64.tfs
+        sha256: bbbdcd12600b68b1c52b120864772266a85cf6b6fcf7629edb17ee172b67919b
+      aarch64-linux-musl:
+        artifact: tebako-runtime-0.3.9-python-3.15.3-ft-linux-musl-arm64.tfs
+        sha256: 84ecc6bb740012f6025f7bb0ab47ae80013e71e15be231c8dc344e69e700af2f
+      aarch64-macos:
+        artifact: tebako-runtime-0.3.9-python-3.15.3-ft-macos-arm64.tfs
+        sha256: 34d6b4be6dc125127ca2641f560101b67665eb9cda6b3337f0ff5ae38acadd00
+      x86_64-linux-gnu:
+        artifact: tebako-runtime-0.3.9-python-3.15.3-ft-linux-gnu-x86_64.tfs
+        sha256: 36bed0d02b1e15c07f82d782e9955f15ba275d8dccf20135cf7420effc391561
+      x86_64-linux-musl:
+        artifact: tebako-runtime-0.3.9-python-3.15.3-ft-linux-musl-x86_64.tfs
+        sha256: 0611dab682ce5c8abb6273b54f78aad0c101f779093275a5a5b352bafa660e96
+      x86_64-macos:
+        artifact: tebako-runtime-0.3.9-python-3.15.3-ft-macos-x86_64.tfs
+        sha256: 3d24fdf4ca2200cfa4c950c238ddd77307a6db23f3f413fd86eb1ad413b1889f
+    release:
+      ref: tfs:github:tamatebako/tebako-runtime-python:v0.3.9
+  - version: 3.15.3-jit-0.3.9
+    platforms:
+      aarch64-linux-gnu:
+        artifact: tebako-runtime-0.3.9-python-3.15.3-jit-linux-gnu-arm64.tfs
+        sha256: c1585e510dd8fa5fbcd5b6510f99969b5665665cbf0fc1c445f67064da51244c
+      aarch64-macos:
+        artifact: tebako-runtime-0.3.9-python-3.15.3-jit-macos-arm64.tfs
+        sha256: be45e9a89b4ff5e8cf130d4e9de138f19ceb362f697cbb96ab07bab1f2c813f8
+      x86_64-linux-gnu:
+        artifact: tebako-runtime-0.3.9-python-3.15.3-jit-linux-gnu-x86_64.tfs
+        sha256: 47b9a1188fc303bbef9b296b3a057ead64bf7badc04920cd6f5c44be1b7203f8
     release:
       ref: tfs:github:tamatebako/tebako-runtime-python:v0.3.9
   - version: 3.15.3-0.3.9
