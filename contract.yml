@@ -237,7 +237,12 @@ source_release: "v0.3.9"
 # <= 0.2.x lines stay publishable and auditable as-is).
 # v0.5.6: the signing tool comes from the newest tebako release that CARRIES it —
 # never a half-published one (v0.17.23 lost its macOS sign legs to that window).
-release_tooling: "v0.5.6"
+# v0.7.1: the signer probes the resolved tebako-pkg before signing — a
+# candidate that cannot sign (the v2.8.112 passphrase-missing regression)
+# is skipped loudly and the walk continues to the previous complete release;
+# TEBAKO_SIGNER_VERSION / contract signer_version pins one signer
+# (tamatebako/tebako-release#43/#44).
+release_tooling: "v0.7.1"
 
 # The python version catalog this factory builds and publishes. Mirrors
 # tamatebako/python's versions.yml at source release v0.3.9 (the
